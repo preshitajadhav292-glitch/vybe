@@ -1,0 +1,56 @@
+import type { TableName, Tables } from "@/lib/types";
+
+export type Query<T> = {
+  eq?: Partial<T>; in?: { [K in keyof T]?: NonNullable<T[K]>[] }; gt?: Partial<T>; lt?: Partial<T>;
+  isNull?: (keyof T)[]; search?: { columns: (keyof T)[]; text: string }; order?: [keyof T, "asc" | "desc"]; limit?: number;
+};
+export type RpcMap = {
+  username_available: [{ name: string }, boolean];
+  create_room: [{ p_title: string; p_description: string; p_private: boolean; p_queue_mode: "open" | "suggest"; p_hue: number; p_song?: string | null }, string];
+  room_by_invite: [{ p_code: string }, { id: string; title: string; description: string; hue: number; member_count: number; host: string } | null];
+  join_room: [{ p_room: string; p_code?: string | null }, void];
+  leave_room: [{ p_room: string }, void];
+  end_room: [{ p_room: string }, void];
+  room_heartbeat: [{ p_room: string }, void];
+  room_add_song: [{ p_room: string; p_song: string }, string];
+  room_control: [{ p_room: string; p_action: RoomAction; p_item?: string | null; p_ms?: number | null }, void];
+  room_moderate: [{ p_room: string; p_user: string; p_action: "mute" | "unmute" | "promote" | "demote" | "remove" }, void];
+  invite_to_room: [{ p_room: string; p_user: string }, void];
+  start_conversation: [{ p_user: string }, string];
+  delete_message: [{ p_id: string }, void];
+};
+export type RoomAction = "skip" | "play_item" | "pause" | "resume" | "seek" | "approve" | "remove" | "top" | "advance";
+export type Change = { table: TableName; op: "INSERT" | "UPDATE" | "DELETE"; row: Record<string, unknown> };
+export type ChannelStatus = "connecting" | "live" | "reconnecting";
+export type ChannelHandlers = {
+  onChange?: (c: Change) => void;
+  onBroadcast?: (event: string, payload: Record<string, unknown>) => void;
+  onPresence?: (userIds: string[]) => void;
+  /** Fires with "live" on every (re)connection, so callers can refetch what they missed. */
+  onStatus?: (s: ChannelStatus) => void;
+};
+export type Channel = { send: (event: string, payload: Record<string, unknown>) => void; close: () => void };
+
+export type SignUp = { email: string; password: string; username: string; displayName: string };
+export interface Auth {
+  userId(): Promise<string | null>;
+  onChange(fn: (userId: string | null) => void): () => void;
+  signUp(input: SignUp): Promise<{ needsConfirmation: boolean }>;
+  signIn(email: string, password: string): Promise<void>;
+  signOut(): Promise<void>;
+  sendReset(email: string): Promise<void>;
+  setPassword(password: string): Promise<void>;
+}
+/** Everything the app needs from a backend. Domain code depends on this and never on a specific provider. */
+export interface Db {
+  mode: "demo" | "supabase";
+  auth: Auth;
+  list<K extends TableName>(table: K, q?: Query<Tables[K]>): Promise<Tables[K][]>;
+  insert<K extends TableName>(table: K, rows: Partial<Tables[K]> | Partial<Tables[K]>[]): Promise<void>;
+  upsert<K extends TableName>(table: K, row: Partial<Tables[K]>, conflict: (keyof Tables[K])[]): Promise<void>;
+  update<K extends TableName>(table: K, match: Partial<Tables[K]>, patch: Partial<Tables[K]>): Promise<void>;
+  remove<K extends TableName>(table: K, match: Partial<Tables[K]>): Promise<void>;
+  rpc<R extends keyof RpcMap>(name: R, args: RpcMap[R][0]): Promise<RpcMap[R][1]>;
+  channel(topic: string, handlers: ChannelHandlers, presence?: string): Channel;
+  uploadAvatar(userId: string, file: Blob): Promise<string>;
+}

@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { createDemoDb, type KV } from "@/lib/db/demo";
+
+const memory = (): KV => { const m = new Map<string, string>(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) }; };
+const bus = () => ({ post: () => {}, listen: () => {} });
+const song = "demo:juno-vale-rem", other = "demo:tomo-ishida-trio-steam";
+
+async function world() {
+  const store = memory();
+  const user = async (name: string) => {
+    const d = createDemoDb(store, memory(), bus());
+    await d.auth.signUp({ email: `${name}@example.test`, password: "password123", username: name, displayName: name });
+    return { d, id: (await d.auth.userId())! };
+  };
+  return { a: await user("ana"), b: await user("ben") };
+}
+
+describe("demo backend follows the same rules as the database", () => {
+  it("guards private rooms with the invite code", async () => {
+    const { a, b } = await world();
+    const room = await a.d.rpc("create_room", { p_title: "Secret", p_description: "", p_private: true, p_queue_mode: "open", p_hue: 1, p_song: song });
+    expect(await b.d.list("listening_rooms", { eq: { id: room } })).toHaveLength(0);
+    await expect(b.d.rpc("join_room", { p_room: room })).rejects.toThrow(/invitation/);
+    const [{ code }] = await a.d.list("room_invites", { eq: { room_id: room } });
+    await b.d.rpc("join_room", { p_room: room, p_code: code });
+    expect(await b.d.list("room_participants", { eq: { room_id: room } })).toHaveLength(2);
+  });
+
+  it("keeps playback controls with hosts, routes suggestions and hands the room on", async () => {
+    const { a, b } = await world();
+    const room = await a.d.rpc("create_room", { p_title: "R", p_description: "", p_private: false, p_queue_mode: "suggest", p_hue: 1, p_song: song });
+    await b.d.rpc("join_room", { p_room: room });
+    await expect(b.d.rpc("room_control", { p_room: room, p_action: "skip" })).rejects.toThrow(/host and moderators/);
+    await b.d.rpc("room_add_song", { p_room: room, p_song: other });
+    const [item] = await a.d.list("room_queue", { eq: { room_id: room, status: "suggested" } });
+    await a.d.rpc("room_control", { p_room: room, p_action: "approve", p_item: item.id });
+    await a.d.rpc("room_control", { p_room: room, p_action: "skip" });
+    expect((await a.d.list("listening_rooms", { eq: { id: room } }))[0].current_song_id).toBe(other);
+    await a.d.rpc("leave_room", { p_room: room });
+    expect((await b.d.list("listening_rooms", { eq: { id: room } }))[0].host_id).toBe(b.id);
+  });
+
+  it("keeps direct messages between their two members and enforces blocks", async () => {
+    const { a, b } = await world();
+    const c = await a.d.rpc("start_conversation", { p_user: b.id });
+    expect(await b.d.rpc("start_conversation", { p_user: a.id })).toBe(c);
+    await a.d.insert("messages", { conversation_id: c, author_id: a.id, body: "hi" });
+    expect(await b.d.list("messages", { eq: { conversation_id: c } })).toHaveLength(1);
+    await expect(a.d.insert("messages", { conversation_id: c, author_id: b.id, body: "spoof" })).rejects.toThrow(/permission/);
+    await b.d.insert("blocks", { blocker_id: b.id, blocked_id: a.id });
+    await expect(a.d.insert("messages", { conversation_id: c, author_id: a.id, body: "again" })).rejects.toThrow(/permission/);
+  });
+
+  it("hides a private profile's music", async () => {
+    const { a, b } = await world();
+    await a.d.insert("saved_songs", { user_id: a.id, song_id: song });
+    expect(await b.d.list("saved_songs", { eq: { user_id: a.id } })).toHaveLength(1);
+    await a.d.update("profiles", { id: a.id }, { visibility: "private" });
+    expect(await b.d.list("saved_songs", { eq: { user_id: a.id } })).toHaveLength(0);
+  });
+});
