@@ -70,7 +70,7 @@ See [.env.example](.env.example).
 3. Under [Credentials](https://console.cloud.google.com/apis/credentials), create an API key. Restrict it to YouTube Data API v3. Don't restrict it by website: only the server uses it.
 4. Put `YOUTUBE_API_KEY=your-key` in `.env.local` (copy `.env.example`) and restart. On Vercel, add it as an environment variable.
 
-The free quota is [about 100 searches a day for the whole app](https://developers.google.com/youtube/v3/determine_quota_cost), so VYBEE searches YouTube only when someone presses Enter or the button, remembers results for a few hours, and limits each person. Pasting a video link doesn't use a search.
+The free quota is [about 100 searches a day for the whole app](https://developers.google.com/youtube/v3/determine_quota_cost), so VYBEE searches YouTube only when someone presses Enter or the button, shares each answer with everyone for a week (in demo mode, for a few hours in the server's memory), asks YouTube once when several people search the same thing, and limits each person. Pasting a video link doesn't use a search.
 
 YouTube's [developer policies](https://developers.google.com/youtube/terms/developer-policies) shape how it works here. Keep these when you change the app:
 

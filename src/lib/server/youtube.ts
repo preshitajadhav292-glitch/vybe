@@ -1,6 +1,9 @@
 import "server-only";
 import { youtubeSongs, type YouTubeVideo } from "@/lib/music/youtube-format";
 import type { Song } from "@/lib/types";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { limited } from "./guard";
+import { adminSupabase } from "./supabase";
 
 /** Calls to the YouTube Data API. The key stays on the server. */
 export const youtubeKey = () => process.env.YOUTUBE_API_KEY || null;
@@ -21,26 +24,72 @@ async function call<T>(path: string, params: Record<string, string>): Promise<T>
   throw new YouTubeError("YouTube didn't accept the request. Check that the key is right and the YouTube Data API v3 is switched on.", 502);
 }
 
-// A small in-memory cache, so repeating a search doesn't spend another of the day's 100.
-const TTL = 6 * 3600_000;
-const searches = new Map<string, { at: number; songs: Song[] }>();
-export const cachedSearch = (q: string) => { const hit = searches.get(q.toLowerCase()); return hit && Date.now() - hit.at < TTL ? hit.songs : null; };
-
 export async function videos(ids: string[]): Promise<Song[]> {
   if (!ids.length) return [];
   const data = await call<{ items?: YouTubeVideo[] }>("videos", { part: "snippet,contentDetails,status", id: ids.slice(0, 50).join(",") });
   return youtubeSongs(data.items);
 }
 
-export async function search(q: string): Promise<Song[]> {
+async function askYouTube(q: string): Promise<Song[]> {
   const found = await call<{ items?: { id?: { videoId?: string } }[] }>("search", {
     part: "id", type: "video", videoEmbeddable: "true", videoSyndicated: "true", videoCategoryId: "10" /* Music */, maxResults: "12", safeSearch: "moderate", q,
   });
   const ids = (found.items ?? []).flatMap((i) => i.id?.videoId ?? []);
   // Search results don't carry length or embed status, so look those up (1 unit of the separate 10,000).
   const byId = new Map((await videos(ids)).map((s) => [s.id, s]));
-  const songs = ids.flatMap((id) => byId.get(`youtube:${id}`) ?? []);
-  if (searches.size > 500) searches.clear();
-  searches.set(q.toLowerCase(), { at: Date.now(), songs });
+  return ids.flatMap((id) => byId.get(`youtube:${id}`) ?? []);
+}
+
+/*
+ * The whole app shares about 100 searches a day, so the same question is only ever asked once at a time, and its answer
+ * is kept: in the database when there is one, otherwise (demo mode) in this server's memory.
+ */
+const LIMIT = "You've searched YouTube a lot. Paste a link, search Audius, or try again later.";
+const TTL = 6 * 3600_000, WAIT = 12_000;
+const remembered = new Map<string, { at: number; songs: Song[] }>(), asking = new Map<string, Promise<Song[]>>();
+
+export function search(q: string, userId: string): Promise<Song[]> {
+  const term = q.toLowerCase().replace(/\s+/g, " ").trim();
+  const already = asking.get(term);
+  if (already) return already;
+  const sb = adminSupabase(), answer = (sb ? viaDatabase(sb, term, userId) : viaMemory(term, userId)).finally(() => asking.delete(term));
+  asking.set(term, answer);
+  return answer;
+}
+
+/** One person can't take the whole day's searches. */
+const tooFast = (userId: string) => { if (limited(`youtube-search:${userId}`, 5, 60_000)) throw new YouTubeError(LIMIT, 429); };
+
+async function viaMemory(term: string, userId: string) {
+  const hit = remembered.get(term);
+  if (hit && Date.now() - hit.at < TTL) return hit.songs;
+  tooFast(userId);
+  if (limited(`youtube-search-day:${userId}`, 25, 86_400_000)) throw new YouTubeError(LIMIT, 429);
+  const songs = await askYouTube(term);
+  if (remembered.size > 500) remembered.clear();
+  remembered.set(term, { at: Date.now(), songs });
   return songs;
+}
+
+async function viaDatabase(sb: SupabaseClient, term: string, userId: string): Promise<Song[]> {
+  for (const until = Date.now() + WAIT; Date.now() < until; await new Promise((r) => setTimeout(r, 250))) {
+    const { data, error } = await sb.rpc("youtube_search_begin", { p_user: userId, p_q: term });
+    if (error) throw new YouTubeError("Couldn't search YouTube right now. Try again.", 503);
+    const { state, songs } = data as { state: "hit" | "search" | "wait" | "limit"; songs?: Song[] | null };
+    if (state === "hit") return songs!;
+    if (state === "wait") continue; // another server is asking the same thing
+    if (state === "limit") { if (songs) return songs; throw new YouTubeError(LIMIT, 429); }
+    const finish = (p_songs: Song[] | null) => sb.rpc("youtube_search_end", { p_q: term, p_songs });
+    try {
+      tooFast(userId);
+      const fresh = await askYouTube(term);
+      await finish(fresh);
+      return fresh;
+    } catch (e) {
+      await finish(null);
+      if (songs) return songs; // a week-old answer beats none
+      throw e;
+    }
+  }
+  throw new YouTubeError("YouTube is taking too long. Try again.", 504);
 }
