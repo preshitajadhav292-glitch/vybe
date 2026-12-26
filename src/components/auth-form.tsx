@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { publicEnv } from "@/lib/env";
 import { errorText } from "@/lib/utils";
 import { Cover } from "./art";
 import { useSession } from "./providers";
@@ -32,7 +33,7 @@ export function AuthForm({ mode }: { mode: keyof typeof COPY }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
-  const demo = typeof window !== "undefined" && db().mode === "demo";
+  const demo = !publicEnv.supabase; // known on the server too, so both render the same page
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) => setValues((v) => ({ ...v, [k]: k === "username" ? e.target.value.toLowerCase().replace(/\s/g, "") : e.target.value }));
   const field = (name: string) => ({ name, value: values[name] ?? "", onChange: set(name), "aria-invalid": !!errors[name] });
 

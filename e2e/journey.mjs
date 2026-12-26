@@ -56,7 +56,7 @@ async function signup(p, name) {
   await p.getByRole("button", { name: "Create account" }).click();
   await p.waitForURL(/onboarding/);
   for (const g of ["Dream Pop", "Soul", "Indie"]) await p.getByRole("button", { name: g, exact: true }).click();
-  await p.getByRole("button", { name: "Next" }).click();
+  await p.getByRole("button", { name: "Next", exact: true }).click();
   await p.getByRole("button", { name: /Velvet Static/ }).click();
   await p.getByRole("button", { name: "Start listening" }).click();
   await p.waitForURL(/home/);
