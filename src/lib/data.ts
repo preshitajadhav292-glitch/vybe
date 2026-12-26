@@ -144,6 +144,8 @@ export async function loadRooms(rooms: Room[]): Promise<RoomCard[]> {
     people: (inRoom.get(room.id) ?? []).flatMap((p) => { const pr = profiles.get(p.user_id); return pr ? [{ ...pr, role: p.role }] : []; }) }));
 }
 export const useRooms = () => useQuery({ queryKey: ["rooms"], refetchInterval: 20_000, queryFn: async () => {
-  const rooms = await db().list("listening_rooms", { isNull: ["ended_at"], order: ["last_active_at", "desc"], limit: 24 });
+  // Every open room is touched at least once a minute, so one that has been quiet for five has nobody in it. Demo mode's sample rooms are always quiet.
+  const awake = db().mode === "demo" ? undefined : { last_active_at: new Date(Date.now() - 300_000).toISOString() };
+  const rooms = await db().list("listening_rooms", { isNull: ["ended_at"], gt: awake, order: ["last_active_at", "desc"], limit: 24 });
   return loadRooms(rooms);
 } });

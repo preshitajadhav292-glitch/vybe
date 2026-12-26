@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createDemoDb, type KV } from "@/lib/db/demo";
 
 const memory = (): KV => { const m = new Map<string, string>(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) }; };
@@ -53,6 +53,23 @@ describe("demo backend follows the same rules as the database", () => {
     expect((await a.d.list("listening_rooms", { eq: { id: room } }))[0].current_song_id).toBe(other);
     await a.d.rpc("leave_room", { p_room: room });
     expect((await b.d.list("listening_rooms", { eq: { id: room } }))[0].host_id).toBe(b.id);
+  });
+
+  it("passes the room on when the host's browser goes away, and closes empty rooms", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const { a, b } = await world(), later = (minutes: number) => vi.setSystemTime(Date.now() + minutes * 60_000);
+      const room = await a.d.rpc("create_room", { p_title: "R", p_description: "", p_private: false, p_queue_mode: "open", p_hue: 1, p_song: song });
+      await b.d.rpc("join_room", { p_room: room });
+      const host = async () => (await b.d.list("listening_rooms", { eq: { id: room } }))[0];
+      later(1.5); await b.d.rpc("room_heartbeat", { p_room: room }); expect((await host()).host_id).toBe(a.id);
+      later(1); await b.d.rpc("room_heartbeat", { p_room: room }); expect((await host()).host_id).toBe(b.id);
+      await a.d.rpc("room_control", { p_room: room, p_action: "pause" }); // now a moderator
+      later(61); await expect(a.d.rpc("join_room", { p_room: room })).rejects.toThrow(/has ended/);
+      await a.d.rpc("create_room", { p_title: "R2", p_description: "", p_private: false, p_queue_mode: "open", p_hue: 1 });
+      expect((await host()).ended_at).toBeTruthy();
+      expect((await a.d.list("listening_rooms", { isNull: ["ended_at"] })).length).toBeGreaterThan(1); // sample rooms stay
+    } finally { vi.useRealTimers(); }
   });
 
   it("keeps direct messages between their two members and enforces blocks", async () => {

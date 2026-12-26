@@ -137,6 +137,11 @@ await step("a private room: cancel an invite, join with the new one, then get re
   await a.getByLabel("Message the room").fill("still live"); await a.getByRole("button", { name: "Send", exact: true }).click(); await a.getByRole("log").getByText("still live").waitFor();
   if (await a.getByText(/Reconnecting|Connecting/).count()) throw new Error("the host lost the live connection");
 });
+await step("leaving a room and coming straight back works", async () => {
+  await b.goto(roomUrl); await a.goto(roomUrl); await a.getByText("2 listeners").waitFor(); await b.getByText("2 listeners").waitFor();
+  await b.getByRole("button", { name: "Leave", exact: true }).click(); await b.waitForURL(/\/rooms$/); await a.getByText("1 listener").waitFor();
+  await b.goBack(); await b.waitForURL(roomUrl); await b.getByLabel("Message the room").waitFor({ timeout: 3000 });
+});
 await step("direct message with unread badge", async () => {
   await b.goto(`${base}/u/maya${run}`); await b.getByRole("button", { name: "Follow", exact: true }).click();
   await b.getByRole("button", { name: "Following", exact: true }).waitFor();

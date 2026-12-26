@@ -1,5 +1,5 @@
 "use client";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronUp, DoorOpen, Ellipsis, Headphones, Lock, Pause, Play, Power, RefreshCw, Share2, Shield, SkipForward, UserPlus, VolumeX, X, ArrowUpToLine, Crown } from "lucide-react";
 import Link from "next/link";
@@ -25,13 +25,16 @@ import { cn, clock, errorText, plural } from "@/lib/utils";
 type Burst = { key: number; emoji: string; x: number };
 
 function useRoom(id: string, code: string | null) {
-  const me = useMe();
-  const [joinError, setJoinError] = useState<string | null>(null), [joined, setJoined] = useState(false);
+  const me = useMe(), qc = useQueryClient();
+  const [joinError, setJoinError] = useState<string | null>(null), [joined, setJoined] = useState(false), [visit, setVisit] = useState(0);
   useEffect(() => {
     let live = true;
-    db().rpc("join_room", { p_room: id, p_code: code }).then((ok) => { if (!live) return; if (ok) setJoined(true); else setJoinError(code ? "This invite link was cancelled or has expired. Ask the host for a new one." : "You need an invitation to join this room."); }, (e) => live && setJoinError(errorText(e)));
+    db().rpc("join_room", { p_room: id, p_code: code }).then((ok) => { 
+      if (!live) return;
+      // What's saved from an earlier visit still says "not in this room", so start fresh.
+      if (ok) { qc.removeQueries({ queryKey: ["room", id] }); setJoined(true); } else setJoinError(code ? "This invite link was cancelled or has expired. Ask the host for a new one." : "You need an invitation to join this room."); }, (e) => live && setJoinError(errorText(e)));
     return () => { live = false; };
-  }, [id, code]);
+  }, [id, code, visit, qc]);
   const query = useQuery({ queryKey: ["room", id], enabled: joined, refetchInterval: 15_000, queryFn: async () => {
     const d = db();
     const [rooms, parts, queue, invite] = await Promise.all([
@@ -44,8 +47,14 @@ function useRoom(id: string, code: string | null) {
     return { room: rooms[0] ?? null, parts, queue, invite: invite[0] ?? null, voted: new Set(votes.map((v) => v.item_id)) };
   } });
   // Tell the server we're still here, so abandoned browsers drop off the list.
-  useEffect(() => { if (!joined) return; const t = setInterval(() => void db().rpc("room_heartbeat", { p_room: id }).catch(() => {}), 30_000); return () => clearInterval(t); }, [joined, id]);
-  return { ...query, joined, joinError };
+  useEffect(() => {
+    if (!joined) return;
+    const beat = () => void db().rpc("room_heartbeat", { p_room: id }).catch(() => {}), seen = () => { if (!document.hidden) beat(); };
+    const t = setInterval(beat, 30_000);
+    document.addEventListener("visibilitychange", seen); // a laptop or phone that was asleep
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", seen); };
+  }, [joined, id]);
+  return { ...query, joined, joinError, rejoin: () => { setJoined(false); setVisit((n) => n + 1); } };
 }
 
 function Reactions({ bursts }: { bursts: Burst[] }) {
@@ -72,7 +81,7 @@ function Clock({ room, song }: { room: Room; song: Song }) {
 function RoomView() {
   const { id } = useParams<{ id: string }>(), me = useMe(), router = useRouter();
   const code = useSearchParams().get("code");
-  const { data, joinError, joined } = useRoom(id, code);
+  const { data, joinError, joined, rejoin } = useRoom(id, code);
   const room = data?.room, parts = data?.parts ?? [], queue = data?.queue ?? [];
   const mine = parts.find((p) => p.user_id === me.id), role = mine?.role ?? "listener", controls = role !== "listener";
   const people = useProfiles([...parts.map((p) => p.user_id), ...queue.map((q) => q.added_by)]);
@@ -129,7 +138,7 @@ function RoomView() {
   if (joinError) return <Empty icon={<Lock />} title="Can't join this room" action={<LinkButton href="/rooms">See open rooms</LinkButton>}>{joinError}</Empty>;
   if (!data) return <div className="grid gap-4 lg:grid-cols-[16rem_1fr_22rem]"><Skeleton className="h-96" /><Skeleton className="h-[32rem]" /><Skeleton className="h-96" /></div>;
   // A private room disappears for someone who was removed, so this comes before "ended".
-  if (removed) return <Empty title="You're no longer in this room" action={<LinkButton href="/rooms">See open rooms</LinkButton>} />;
+  if (removed) return <Empty title="You're no longer in this room" action={<span className="flex gap-2"><Button onClick={rejoin}>Rejoin</Button><LinkButton href="/rooms">See open rooms</LinkButton></span>}>You were away for a while, or a moderator removed you.</Empty>;
   if (!room || room.ended_at) return <Empty icon={<DoorOpen />} title="This room has ended" action={<LinkButton href="/rooms">See open rooms</LinkButton>} />;
 
   const upNext = queue.filter((q) => q.status === "queued"), suggestions = queue.filter((q) => q.status === "suggested");

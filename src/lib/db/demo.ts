@@ -192,11 +192,25 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
     emit("room_participants", "DELETE", { ...gone, left_epoch: r.live_epoch ?? 0 }); members(s, room);
     if (removed || r.is_private) r.live_epoch = (r.live_epoch ?? 0) + 1;
   };
+  const MISSING = 120_000, EMPTY = 3_600_000, since = (t: string) => Date.now() - Date.parse(t);
+  /** Sample listeners never go away, so only rooms opened by a real account are handed on or closed. */
+  const real = (s: Store, id: string) => (s as Store & { accounts: Account[] }).accounts.some((a) => a.id === id);
+  const closeEmptyRooms = (s: Store) => s.listening_rooms.filter((r) => !r.ended_at && real(s, r.host_id) && since(r.last_active_at) > EMPTY).forEach((r) => { r.ended_at = now(); r.is_playing = false; emit("listening_rooms", "UPDATE", r); });
+  function replaceMissingHost(s: Store, r: Room) {
+    const here = s.room_participants.filter((p) => p.room_id === r.id), host = here.find((p) => p.user_id === r.host_id);
+    if (!real(s, r.host_id) || (host && since(host.last_seen_at) < MISSING)) return;
+    const heir = firstInLine(here.filter((p) => p !== host && since(p.last_seen_at) < MISSING)); if (!heir) return;
+    if (host) { host.role = "moderator"; emit("room_participants", "UPDATE", host); }
+    heir.role = "host"; r.host_id = heir.user_id; emit("room_participants", "UPDATE", heir); emit("listening_rooms", "UPDATE", r);
+  }
+  const RANK = { host: 0, moderator: 1, listener: 2 };
+  const firstInLine = (list: Participant[]): Participant | undefined => [...list].sort((a, b) => Number(since(a.last_seen_at) > MISSING) - Number(since(b.last_seen_at) > MISSING) || RANK[a.role] - RANK[b.role] || a.joined_at.localeCompare(b.joined_at))[0];
   const user = () => me() ?? err("Sign in first");
   const rpc: { [R in keyof RpcMap]: (s: Store, a: RpcMap[R][0]) => RpcMap[R][1] } = {
     username_available: (s, { name }) => /^[a-z0-9_]{3,20}$/.test(name.toLowerCase()) && !s.profiles.some((p) => p.username === name.toLowerCase()),
     create_room(s, a) {
       const host = user(), id = crypto.randomUUID();
+      closeEmptyRooms(s);
       const r: Room = { id, host_id: host, title: a.p_title.trim() || err("Give your room a name."), description: a.p_description.trim(), is_private: a.p_private, queue_mode: a.p_queue_mode, hue: a.p_hue,
         current_item_id: null, current_song_id: null, is_playing: false, started_at: null, paused_ms: 0, member_count: 1, live_epoch: 0, last_active_at: now(), ended_at: null, created_at: now() };
       s.listening_rooms.push(r);
@@ -212,10 +226,11 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
       return r ? { id: r.id, title: r.title, description: r.description, hue: r.hue, member_count: r.member_count, host: s.profiles.find((p) => p.id === r.host_id)!.display_name } : null;
     },
     join_room(s, { p_room, p_code }) {
+      closeEmptyRooms(s);
       const u = user(), r = liveRoom(s, p_room);
       if (s.room_bans_demo?.includes(p_room + u) || blocked(s, r.host_id, u)) err("You can't join this room.");
       const here = s.room_participants.find((p) => p.room_id === p_room && p.user_id === u);
-      if (here) { here.last_seen_at = now(); return true; }
+      if (here) { here.last_seen_at = r.last_active_at = now(); replaceMissingHost(s, r); return true; }
       if (r.is_private && r.host_id !== u) {
         if (!p_code) return false;
         checkTries(s, u);
@@ -223,6 +238,7 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
       }
       const p: Participant = { room_id: p_room, user_id: u, role: r.host_id === u ? "host" : "listener", muted: false, joined_at: now(), last_seen_at: now() };
       s.room_participants.push(p); members(s, p_room); emit("room_participants", "INSERT", p);
+      r.last_active_at = now(); replaceMissingHost(s, r);
       return true;
     },
     reset_room_invite(s, { p_room }) {
@@ -233,15 +249,14 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
       const u = user(), i = s.room_participants.findIndex((p) => p.room_id === p_room && p.user_id === u); if (i < 0) return;
       takeOut(s, p_room, i, false);
       const r = s.listening_rooms.find((x) => x.id === p_room)!; if (r.host_id !== u) return;
-      const rank = { host: 0, moderator: 1, listener: 2 };
-      const heir = s.room_participants.filter((p) => p.room_id === p_room).sort((a, b) => rank[a.role] - rank[b.role] || a.joined_at.localeCompare(b.joined_at))[0];
+      const heir = firstInLine(s.room_participants.filter((p) => p.room_id === p_room));
       if (heir) { heir.role = "host"; r.host_id = heir.user_id; emit("room_participants", "UPDATE", heir); } else { r.ended_at = now(); r.is_playing = false; }
       emit("listening_rooms", "UPDATE", r);
     },
     end_room(s, { p_room }) { const r = liveRoom(s, p_room); if (r.host_id !== user()) err("Only the host can end this room."); r.ended_at = now(); r.is_playing = false; emit("listening_rooms", "UPDATE", r); },
     room_heartbeat(s, { p_room }) {
       const p = s.room_participants.find((x) => x.room_id === p_room && x.user_id === user()); if (!p) return;
-      p.last_seen_at = now(); const r = s.listening_rooms.find((x) => x.id === p_room); if (r) r.last_active_at = now();
+      p.last_seen_at = now(); const r = s.listening_rooms.find((x) => x.id === p_room); if (r) { r.last_active_at = now(); if (!r.ended_at) replaceMissingHost(s, r); }
     },
     room_add_song(s, { p_room, p_song }) {
       const u = user(), mineRole = role(s, p_room) ?? err("Join the room first."), r = liveRoom(s, p_room);
