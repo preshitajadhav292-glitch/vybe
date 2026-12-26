@@ -64,7 +64,8 @@ async function viaMemory(term: string, userId: string) {
   const hit = remembered.get(term);
   if (hit && Date.now() - hit.at < TTL) return hit.songs;
   tooFast(userId);
-  if (limited(`youtube-search-day:${userId}`, 25, 86_400_000)) throw new YouTubeError(LIMIT, 429);
+  // Without accounts a person is only known by their address, which can be faked, so everyone together has a limit too.
+  if (limited(`youtube-search-day:${userId}`, 25, 86_400_000) || limited("youtube-search-day", 90, 86_400_000)) throw new YouTubeError(LIMIT, 429);
   const songs = await askYouTube(term);
   if (remembered.size > 500) remembered.clear();
   remembered.set(term, { at: Date.now(), songs });

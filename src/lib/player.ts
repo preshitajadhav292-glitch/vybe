@@ -18,6 +18,8 @@ export const canSync = (s: Song | null) => !!s && s.provider !== "apple";
 export const roomPosition = (r: Pick<Room, "is_playing" | "started_at" | "paused_ms">, now = Date.now()) =>
   r.is_playing && r.started_at ? Math.max(0, now - Date.parse(r.started_at)) : r.paused_ms;
 
+/** How far from the room a listener may be before the song jumps to the right spot. */
+const SYNC_MS = 500;
 type Listening = { userId: string; song: Song; listenedMs: number; roomId: string | null };
 export type RoomLink = { id: string; title: string; room: Room; song: Song | null };
 type State = {
@@ -79,6 +81,8 @@ export const usePlayer = create<State>()((set, get) => {
       await engine.play();
       if (gen !== generation) return;
       set({ playing: true, loading: false }); playerHooks.started?.(song, playedRoom);
+      // Loading took a moment, so the room has moved on. Catch up once the sound is really running.
+      setTimeout(() => { const { room, playing } = get(); if (gen === generation && room?.room.is_playing && playing) void get().followRoom(room); }, 1500);
     } catch (e) { if (gen === generation) set({ loading: false, playing: false, error: errorText(e) }); }
   }
   return {
@@ -135,7 +139,7 @@ export const usePlayer = create<State>()((set, get) => {
       const target = roomPosition(link.room);
       if (current?.id !== next.id) { set({ queue: [next] }); return start(next, target); }
       if (!link.room.is_playing) { active?.pause(); set({ playing: false, position: target }); await active?.seek(target); return; }
-      if (Math.abs((active?.position() ?? 0) - target) > 1500) await get().seek(target);
+      if (Math.abs((active?.position() ?? 0) - target) > SYNC_MS) await get().seek(target);
       if (!playing && !offScreen(next)) { try { await active!.play(); set({ playing: true }); } catch (e) { set({ error: errorText(e) }); } }
     },
     leaveRoom() { if (!get().room) return; report(); active?.stop(); current = null; set({ room: null, song: null, queue: [], playing: false, position: 0 }); },

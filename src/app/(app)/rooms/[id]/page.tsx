@@ -7,8 +7,9 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Artwork, Avatar, Bars, SourceTag } from "@/components/art";
-import { Chat, EMOJI, useTyping, useTypingPing } from "@/components/chat";
+import { Chat, useTyping, useTypingPing } from "@/components/chat";
 import { SongPicker } from "@/components/feed";
+import { Contained } from "@/components/contained";
 import { useMe } from "@/components/providers";
 import { ShareDialog } from "@/components/share";
 import { SongMenu } from "@/components/songs";
@@ -19,6 +20,7 @@ import { db } from "@/lib/db";
 import type { RoomAction } from "@/lib/db/types";
 import { genre } from "@/lib/music/genres";
 import { canSync, roomPosition, usePlayer } from "@/lib/player";
+import { EMOJI } from "@/lib/reactions";
 import type { Participant, QueueItem, Room, RoomInvite, Song } from "@/lib/types";
 import { cn, clock, errorText, plural } from "@/lib/utils";
 
@@ -257,7 +259,7 @@ function RoomView() {
             <h3 className="mt-4 text-sm font-bold">Up next</h3>
             {upNext.length ? <ul>{upNext.map(queueRow)}</ul> : <p className="mt-2 text-sm text-fog">Nothing lined up.</p>}
           </div>
-        ) : <Chat scope={{ room_id: id }} onTyping={ping} typing={typing.names} muted={mine?.muted} canModerate={controls} placeholder="Message the room" className="flex-1" />}
+        ) : <Contained name="The chat"><Chat scope={{ room_id: id }} onTyping={ping} typing={typing.names} muted={mine?.muted} canModerate={controls} placeholder="Message the room" className="flex-1" /></Contained>}
       </aside>
 
       <Modal open={adding} onClose={() => setAdding(false)} title={room.queue_mode === "suggest" && !controls ? "Suggest a song" : "Add to the queue"}><SongPicker onPick={(s) => add.mutate(s)} /></Modal>

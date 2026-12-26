@@ -1,9 +1,11 @@
-import type { TableName, Tables } from "@/lib/types";
+import type { Message, Report, TableName, Tables } from "@/lib/types";
 
 export type Query<T> = {
   eq?: Partial<T>; in?: { [K in keyof T]?: NonNullable<T[K]>[] }; gt?: Partial<T>; lt?: Partial<T>;
   isNull?: (keyof T)[]; search?: { columns: (keyof T)[]; text: string }; order?: [keyof T, "asc" | "desc"]; limit?: number;
 };
+export type InboxRow = { id: string; last_message_at: string; last_read_at: string; other_id: string | null; last_message: Message | null };
+export type OpenReport = Pick<Report, "id" | "target_type" | "target_id" | "created_at"> & { body: string | null; place: string | null; person: { username: string | null; display_name: string | null }; reported_by: string; times: number };
 export type RpcMap = {
   username_available: [{ name: string }, boolean];
   create_room: [{ p_title: string; p_description: string; p_private: boolean; p_queue_mode: "open" | "suggest"; p_hue: number; p_song?: string | null }, string];
@@ -19,6 +21,11 @@ export type RpcMap = {
   invite_to_room: [{ p_room: string; p_user: string }, void];
   start_conversation: [{ p_user: string }, string];
   delete_message: [{ p_id: string }, void];
+  /** The signed-in person's conversations, newest first, each with its last message. */
+  inbox: [Record<string, never>, InboxRow[]];
+  am_moderator: [Record<string, never>, boolean];
+  open_reports: [Record<string, never>, OpenReport[]];
+  handle_report: [{ p_id: string; p_remove: boolean }, void];
 };
 export type RoomAction = "skip" | "play_item" | "pause" | "resume" | "seek" | "approve" | "remove" | "top" | "advance" | "unplayable";
 export type Change = { table: TableName; op: "INSERT" | "UPDATE" | "DELETE"; row: Record<string, unknown> };
@@ -42,6 +49,8 @@ export interface Auth {
   signOut(): Promise<void>;
   sendReset(email: string): Promise<void>;
   setPassword(password: string): Promise<void>;
+  /** Deletes the signed-in account and everything in it, after checking the password. */
+  deleteAccount(password: string): Promise<void>;
 }
 /** Everything the app needs from a backend. Domain code depends on this and never on a specific provider. */
 export interface Db {

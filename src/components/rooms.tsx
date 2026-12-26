@@ -10,6 +10,7 @@ import type { Song } from "@/lib/types";
 import { cn, plural } from "@/lib/utils";
 import { Artwork, Avatar, Bars, Cover } from "./art";
 import { SongPicker } from "./feed";
+import { SampleTag } from "./sample-tag";
 import { Button, Field, Input, Modal, Textarea, Toggle } from "./ui";
 
 export function RoomTile({ card, big }: { card: RoomCard; big?: boolean }) {
@@ -25,7 +26,7 @@ export function RoomTile({ card, big }: { card: RoomCard; big?: boolean }) {
           <p className="mt-1 truncate text-sm text-paper/75">{song ? `${song.title} · ${song.artist_name}` : room.description || "Be the first to add a song"}</p>
           <div className="mt-3 flex items-center gap-2">
             <span className="flex -space-x-2">{people.slice(0, 4).map((p) => <Avatar key={p.id} profile={p} size={26} />)}</span>
-            <span className="flex items-center gap-1 text-xs text-paper/70"><Users className="size-3.5" />{plural(people.length, "listener")}</span>
+            <span className="flex items-center gap-1 text-xs text-paper/70"><Users className="size-3.5" />{plural(people.length, "listener")}</span><SampleTag id={room.host_id} />
           </div>
         </div>
       </Link>

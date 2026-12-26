@@ -1,4 +1,5 @@
 "use client";
+import { SampleTag } from "./sample-tag";
 import { useQuery } from "@tanstack/react-query";
 import { Ban, Ellipsis, Flag, Lock, MessageCircle, Pencil } from "lucide-react";
 import Link from "next/link";
@@ -68,7 +69,7 @@ function Loaded({ data, songs, list, setList, tab, setTab, self, router }: { dat
           <Avatar profile={p} size={120} />
           <div className="min-w-0 flex-1">
             <h1 className="text-3xl font-black break-words sm:text-5xl">{p.display_name}</h1>
-            <p className="text-paper/70">@{p.username}{details?.location && ` · ${details.location}`}</p>
+            <p className="text-paper/70">@{p.username} <SampleTag id={p.id} />{details?.location && ` · ${details.location}`}</p>
             {details?.bio && <p className="mt-2 max-w-xl break-words">{details.bio}</p>}
             <p className="mt-2 flex justify-center gap-4 text-sm sm:justify-start">
               <button onClick={() => setList("followers")} disabled={hidden} className="hover:underline"><b>{data.followers.length}</b> followers</button>
@@ -103,7 +104,7 @@ function Loaded({ data, songs, list, setList, tab, setTab, self, router }: { dat
         </>}
       </>}
       <Modal open={!!list} onClose={() => setList(null)} title={list === "followers" ? "Followers" : "Following"}>
-        {!people ? <Loading rows={3} /> : !people.length ? <Empty title="Nobody yet" /> : people.map((x) => <Link key={x.id} href={`/u/${x.username}`} onClick={() => setList(null)} className="flex items-center gap-3 rounded-xl p-2 hover:bg-raise"><Avatar profile={x} /><span><b className="block">{x.display_name}</b><span className="text-xs text-fog">@{x.username}</span></span></Link>)}
+        {!people ? <Loading rows={3} /> : !people.length ? <Empty title="Nobody yet" /> : people.map((x) => <Link key={x.id} href={`/u/${x.username}`} onClick={() => setList(null)} className="flex items-center gap-3 rounded-xl p-2 hover:bg-raise"><Avatar profile={x} /><span><b className="block">{x.display_name} <SampleTag id={x.id} /></b><span className="text-xs text-fog">@{x.username}</span></span></Link>)}
       </Modal>
     </>
   );

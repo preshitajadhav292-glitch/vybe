@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { Avatar, Cover } from "@/components/art";
 import { SongPicker } from "@/components/feed";
+import { useFifty } from "@/components/fifty";
 import { useMe } from "@/components/providers";
 import { ShareDialog } from "@/components/share";
 import { SongRow } from "@/components/songs";
@@ -23,7 +24,7 @@ export default function PlaylistPage() {
     const [lists, items, collab] = await Promise.all([d.list("playlists", { eq: { id } }), d.list("playlist_songs", { eq: { playlist_id: id }, order: ["position", "asc"] }), d.list("playlist_collaborators", { eq: { playlist_id: id } })]);
     return { list: lists[0] ?? null, items, collab: collab.map((c) => c.user_id) };
   } });
-  const list = data?.list, items = data?.items ?? [];
+  const list = data?.list, items = data?.items ?? [], { shown, more } = useFifty(items);
   const songs = useSongs(items.map((i) => i.song_id));
   const people = useProfiles([list?.owner_id, ...(data?.collab ?? []), ...items.map((i) => i.added_by)]);
   const following = useQuery({ queryKey: ["following", me.id], enabled: inviting, queryFn: async () => {
@@ -74,10 +75,11 @@ export default function PlaylistPage() {
       </header>
       <div className="mt-8">
         {!items.length ? <Empty title="No songs yet" action={canEdit ? <Button onClick={() => setAdding(true)}>Add the first</Button> : undefined} />
-          : items.map((item, i) => { const s = songs.get(item.song_id); return s ? (
+          : shown.map((item, i) => { const s = songs.get(item.song_id); return s ? (
             <SongRow key={item.id} song={s} index={i} queue={queue} note={`added by ${people.get(item.added_by ?? "")?.display_name ?? "someone"}`}
               trailing={canEdit && <span className="flex"><IconButton label="Move up" className="size-8" disabled={i === 0} onClick={() => move.mutate({ i, by: -1 })}><ArrowUp /></IconButton><IconButton label="Move down" className="size-8" disabled={i === items.length - 1} onClick={() => move.mutate({ i, by: 1 })}><ArrowDown /></IconButton></span>}
               extra={canEdit ? [{ label: "Remove from this playlist", icon: <X />, danger: true, onSelect: () => remove.mutate(item.id) }] : []} />) : null; })}
+        {more}
       </div>
       <Modal open={adding} onClose={() => setAdding(false)} title="Add songs"><SongPicker onPick={(s) => void ensureSongs([s]).then(() => add.mutate(s.id))} /></Modal>
       <Modal open={inviting} onClose={() => setInviting(false)} title="Collaborators" description="They can add, remove and reorder songs.">

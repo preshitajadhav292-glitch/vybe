@@ -70,7 +70,7 @@ function AppleShelves() {
       {!!recs.data?.length && <Section title="From Apple Music for you" hint="Opens in Apple Music."><Rail>{recs.data.map((r) => (
         <a key={r.url} href={r.url} target="_blank" rel="noreferrer">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {r.artwork && <img src={r.artwork} alt="" className="aspect-square rounded-3xl object-cover" />}<span className="mt-2 block truncate text-sm font-semibold">{r.title}</span></a>))}</Rail></Section>}
+          {r.artwork && <img src={r.artwork} alt="" loading="lazy" className="aspect-square rounded-3xl object-cover" />}<span className="mt-2 block truncate text-sm font-semibold">{r.title}</span></a>))}</Rail></Section>}
     </>
   );
 }

@@ -5,11 +5,12 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Avatar, SourceTag } from "@/components/art";
 import { useMe } from "@/components/providers";
-import { Badge, Button, Chip, Field, Input, Loading, Modal, Section, Textarea, Toggle } from "@/components/ui";
+import { Badge, Button, Chip, Field, Input, LinkButton, Loading, Modal, Section, Textarea, Toggle } from "@/components/ui";
 import { byId, useAction, useApple, useYouTube } from "@/lib/data";
 import { db } from "@/lib/db";
 import { appleConnect, appleDisconnect } from "@/lib/music/apple";
 import { GENRES } from "@/lib/music/genres";
+import { usePlayer } from "@/lib/player";
 import type { Visibility } from "@/lib/types";
 
 /** Resizes in the browser, which also strips location and camera metadata from the photo. */
@@ -100,6 +101,9 @@ export default function Settings() {
     await done();
   }, [["profile"]], "Saved");
   const changePassword = useAction(async () => { if (password.length < 8) throw new Error("Use at least 8 characters."); await db().auth.setPassword(password); setPassword(""); }, [], "Password changed");
+  const [leaving, setLeaving] = useState(false), [check, setCheck] = useState("");
+  const deleteAccount = useAction(async () => { await db().auth.deleteAccount(check); usePlayer.getState().reset(); window.location.replace("/"); });
+  const moderator = useQuery({ queryKey: ["reports", "allowed"], queryFn: () => db().rpc("am_moderator", {}) }).data;
   const unblock = useAction((id: string) => db().remove("blocks", { blocker_id: me.id, blocked_id: id }), [["blocked"]]);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
 
@@ -143,6 +147,16 @@ export default function Settings() {
           <Button type="submit" variant="soft" disabled={!password} loading={changePassword.isPending}>Change</Button>
         </form>
       </Section>
+      <Section title="Delete my account" hint="Removes your profile, posts, comments, messages, playlists and listening history for good. Rooms you host pass to someone else in them.">
+        <Button variant="danger" onClick={() => setLeaving(true)}>Delete my account</Button>
+        <Modal open={leaving} onClose={() => { setLeaving(false); setCheck(""); }} title="Delete your account?" description="This can't be undone. Type your password to confirm.">
+          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); deleteAccount.mutate(undefined); }}>
+            <Input type="password" value={check} onChange={(e) => setCheck(e.target.value)} placeholder="Your password" aria-label="Your password" autoComplete="current-password" />
+            <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => { setLeaving(false); setCheck(""); }}>Cancel</Button><Button type="submit" variant="danger" disabled={!check} loading={deleteAccount.isPending}>Delete for good</Button></div>
+          </form>
+        </Modal>
+      </Section>
+      {moderator && <Section title="Moderation"><LinkButton href="/reports" variant="soft">Read reports</LinkButton></Section>}
       {demo && <Section title="Demo data" hint="Everything in demo mode is stored in this browser only."><Button variant="danger" onClick={() => setResetting(true)}>Reset demo</Button></Section>}
       <Modal open={resetting} onClose={() => setResetting(false)} title="Reset the demo?" description="This deletes every demo account, room, message and playlist in this browser.">
         <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setResetting(false)}>Cancel</Button><Button variant="danger" onClick={() => { localStorage.removeItem("vybe.demo.v1"); sessionStorage.removeItem("vybe.demo.user"); window.location.replace("/"); }}>Delete and restart</Button></div>

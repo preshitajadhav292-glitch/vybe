@@ -12,7 +12,7 @@ const fail = (error: { message: string; code?: string } | null) => {
 };
 
 export function createSupabaseDb(url: string, key: string): Db & { client: SupabaseClient } {
-  // React Query already retries once. Supabase's own three slower retries on top kept a failed page looking busy for 15 seconds.
+  // React Query already tries reads again. Supabase's own three slower retries on top would keep a failed page looking busy for a minute.
   const sb = createBrowserClient(url, key, { db: { retry: false } });
   return {
     mode: "supabase", client: sb,
@@ -28,6 +28,16 @@ export function createSupabaseDb(url: string, key: string): Db & { client: Supab
       async signOut() { fail((await sb.auth.signOut()).error); },
       async sendReset(email) { fail((await sb.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/auth/callback?next=/reset-password` })).error); },
       async setPassword(password) { fail((await sb.auth.updateUser({ password })).error); },
+      async deleteAccount(password) {
+        const { data } = await sb.auth.getUser(), { id, email } = data.user ?? {};
+        if (!id || !email) throw new Error("Sign in first.");
+        // The database only accepts this from someone who has just typed their password.
+        if ((await sb.auth.signInWithPassword({ email, password })).error) throw new Error("That password isn't right.");
+        const photos = await sb.storage.from("avatars").list(id, { limit: 1000 }); fail(photos.error);
+        if (photos.data?.length) fail((await sb.storage.from("avatars").remove(photos.data.map((f) => `${id}/${f.name}`))).error);
+        fail((await sb.rpc("delete_my_account")).error);
+        await sb.auth.signOut({ scope: "local" });
+      },
     },
     async list(table, q = {}) {
       const { eq, in: within, gt, lt, isNull, search, order, limit } = q as AnyQuery;

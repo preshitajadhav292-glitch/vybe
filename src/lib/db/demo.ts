@@ -1,8 +1,9 @@
 // The in-browser backend used when Supabase isn't configured. It keeps data in localStorage and syncs open tabs with
 // BroadcastChannel, mirroring the rules in supabase/migrations closely enough to try every feature. It is not a security boundary.
-import type { TableName, Tables, Room, QueueItem, Profile, Participant } from "@/lib/types";
+import type { Message, TableName, Tables, Room, QueueItem, Profile, Participant } from "@/lib/types";
 import type { Auth, Change, ChannelHandlers, ChannelStatus, Db, Query, RpcMap } from "./types";
 import { msg, seedStore, uid, type Store } from "./demo-seed";
+import { EMOJI, REACTIONS } from "@/lib/reactions";
 import { hash } from "@/lib/utils";
 
 const KEY = "vybe.demo.v1", SESSION = "vybe.demo.user";
@@ -129,8 +130,13 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
     const l = LIMITS[t]; if (!l) return; const [who, when, max, secs] = l, since = Date.now() - secs * 1000;
     if (rows(s, t).filter((x) => x[who] === r[who] && Date.parse(x[when] as string) > since).length >= max) err("You're doing that too fast. Try again in a moment.");
   };
+  const ONCE = ["follow", "follow_request", "follow_accepted", "like", "playlist_invite"];
   const notify = (s: Store, target: string, actor: string, type: string, data: Record<string, string>) => {
     if (target === actor || blocked(s, target, actor)) return;
+    // The same news once a day, and at most 20 an hour from one person to another.
+    const sent = s.notifications.filter((n) => n.user_id === target && n.actor_id === actor), within = (n: { created_at: string }, ms: number) => Date.now() - Date.parse(n.created_at) < ms;
+    if (sent.filter((n) => within(n, 3_600_000)).length >= 20) return;
+    if (ONCE.includes(type) && sent.some((n) => n.type === type && within(n, 86_400_000) && n.data.post_id === data.post_id && n.data.playlist_id === data.playlist_id)) return;
     const n = { id: crypto.randomUUID(), user_id: target, actor_id: actor, type, data, read_at: null, created_at: now() };
     s.notifications.push(n); emit("notifications", "INSERT", n);
   };
@@ -167,6 +173,7 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
     if (t === "playlist_songs" || t === "room_queue") row.position ??= Date.now();
     if (t === "playlists") row.updated_at ??= now();
     allow(s, t, row);
+    if ((t === "message_reactions" && !EMOJI.includes(row.emoji as string)) || (t === "post_likes" && !REACTIONS.includes(row.emoji as string))) err("Pick one of VYBEE's reactions.");
     if (PK[t] && rows(s, t).some((x) => PK[t]!.every((k) => x[k] === row[k]))) err("That already exists.");
     rateLimit(s, t, row); rows(s, t).push(row); added(s, t, row); emit(t, "INSERT", row);
   }
@@ -328,6 +335,18 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
       if (m.author_id !== user() && !(m.room_id && ["host", "moderator"].includes(role(s, m.room_id) ?? ""))) err("You can't delete this message.");
       Object.assign(m, { deleted_at: now(), body: "", song_id: null }); emit("messages", "UPDATE", m);
     },
+    inbox(s) {
+      const u = user(), mineIn = s.conversation_members.filter((c) => c.user_id === u);
+      return mineIn.flatMap((c) => {
+        const conv = s.conversations.find((x) => x.id === c.conversation_id); if (!conv) return [];
+        const last = s.messages.filter((m) => m.conversation_id === conv.id).reduce<Message | null>((a, m) => (a && a.created_at > m.created_at ? a : m), null);
+        return [{ id: conv.id, last_message_at: conv.last_message_at, last_read_at: c.last_read_at, last_message: last, other_id: s.conversation_members.find((o) => o.conversation_id === conv.id && o.user_id !== u)?.user_id ?? null }];
+      }).sort((a, b) => b.last_message_at.localeCompare(a.last_message_at));
+    },
+    // Demo mode has no moderators: everything in it belongs to whoever uses this browser.
+    am_moderator: () => false,
+    open_reports: () => err("Only moderators can see reports."),
+    handle_report: () => err("Only moderators can handle reports."),
   };
 
   // ── auth ──
@@ -375,6 +394,19 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
     async setPassword(password) {
       const u = user(), a = load().accounts.find((x) => x.id === u)!, d = await digest(a.email, password);
       write((s) => { s.accounts.find((x) => x.id === u)!.digest = d; });
+    },
+    async deleteAccount(password) {
+      const u = user(), a = load().accounts.find((x) => x.id === u)!;
+      if (await digest(a.email, password) !== a.digest) err("That password isn't right.");
+      write((s) => {
+        s.room_participants.filter((p) => p.user_id === u).map((p) => p.room_id).forEach((p_room) => rpc.leave_room(s, { p_room }));
+        const all = s as unknown as Record<string, Row[]>, gone = (t: TableName, col: string, ids: unknown[]) => { all[t] = all[t].filter((r) => !ids.includes(r[col])); };
+        const owned = s.playlists.filter((p) => p.owner_id === u).map((p) => p.id), posts = s.social_posts.filter((p) => p.author_id === u).map((p) => p.id), said = s.messages.filter((m) => m.author_id === u).map((m) => m.id);
+        for (const t of Object.keys(READ).concat("profiles", "queue_votes") as TableName[]) for (const col of ["user_id", "author_id", "owner_id", "host_id", "follower_id", "following_id", "blocker_id", "blocked_id", "reporter_id", "actor_id"]) gone(t, col, [u]);
+        gone("profiles", "id", [u]); gone("playlist_songs", "playlist_id", owned); gone("playlist_collaborators", "playlist_id", owned); gone("post_likes", "post_id", posts); gone("post_comments", "post_id", posts); gone("message_reactions", "message_id", said);
+        s.social_posts.forEach((p) => count(s, p.id)); s.accounts = s.accounts.filter((x) => x.id !== u);
+      });
+      setUser(null);
     },
   };
 

@@ -41,7 +41,7 @@ export function Avatar({ profile, size = 40, online, className }: { profile?: Pi
   return (
     <span className={cn("relative inline-block shrink-0", className)} style={{ width: size, height: size }}>
       {src
-        ? <img src={src} alt={name} className="size-full rounded-full object-cover" />
+        ? <img src={src} alt={name} loading="lazy" className="size-full rounded-full object-cover" />
         : <span role="img" aria-label={name} className="grid size-full place-items-center rounded-full font-bold text-white" style={{ fontSize: size * 0.38, background: `linear-gradient(140deg, hsl(${hue} 70% 60%), hsl(${(hue + 50) % 360} 65% 32%))` }}>{name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase()}</span>}
       {online !== undefined && <span aria-label={online ? "online" : "offline"} className={cn("absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-coal", online ? "bg-mint" : "bg-line")} />}
     </span>

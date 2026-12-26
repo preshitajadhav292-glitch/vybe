@@ -9,7 +9,7 @@ import { useMe } from "@/components/providers";
 import { Badge, Button, Empty, Loading, Toggle } from "@/components/ui";
 import { useAction } from "@/lib/data";
 import { db } from "@/lib/db";
-import { SAMPLE_IDS } from "@/lib/db/demo-seed";
+import { SampleTag } from "@/components/sample-tag";
 import { useCircle } from "@/lib/intel/hooks";
 import { compatibility, type Match } from "@/lib/intel/match";
 import { useMyPersonality } from "@/lib/intel/personality";
@@ -36,7 +36,7 @@ function MatchCard({ person, m, top }: { person: Profile; m: Match; top?: boolea
     <motion.article layout className={top ? "rounded-[2.5rem] bg-linear-to-br from-plum to-coal p-6 sm:col-span-2 sm:p-8 xl:col-span-3" : "rounded-3xl bg-coal p-5"}>
       <div className="flex items-center gap-4">
         <Link href={`/u/${person.username}`}><Avatar profile={person} size={top ? 80 : 48} /></Link>
-        <div className="min-w-0 flex-1"><Link href={`/u/${person.username}`} className="display block truncate text-lg font-bold hover:underline">{person.display_name}</Link><p className="text-xs text-fog">@{person.username}{db().mode === "demo" && SAMPLE_IDS.has(person.id) && " · sample profile"}</p></div>
+        <div className="min-w-0 flex-1"><Link href={`/u/${person.username}`} className="display block truncate text-lg font-bold hover:underline">{person.display_name}</Link><p className="text-xs text-fog">@{person.username} <SampleTag id={person.id} /></p></div>
         <Ring value={m.score} size={top ? 104 : 64} />
       </div>
       {top && <p className="display mt-4 text-2xl font-extrabold sm:text-3xl">You and {first} share {m.score}% music compatibility.</p>}

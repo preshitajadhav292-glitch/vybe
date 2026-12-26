@@ -7,9 +7,12 @@ import { useState } from "react";
 import { db } from "@/lib/db";
 import { byId, ensureSongs, useAction, useCatalog, useDebounced, useProfiles, useSongs } from "@/lib/data";
 import { usePlayer } from "@/lib/player";
+import { REACTIONS } from "@/lib/reactions";
 import type { Post, PostKind, Song } from "@/lib/types";
 import { ago, cn, plural } from "@/lib/utils";
 import { Artwork, Avatar, Cover } from "./art";
+import { SampleTag } from "./sample-tag";
+import { Contained } from "./contained";
 import { AudiusResults, YouTubeResults } from "./music-search";
 import { useMe } from "./providers";
 import { ShareDialog } from "./share";
@@ -17,7 +20,6 @@ import { SongRow } from "./songs";
 import { Button, Chip, Empty, IconButton, Input, LinkButton, Loading, Menu, Modal, Textarea } from "./ui";
 
 const KINDS: Record<PostKind, string> = { listening: "is listening to", favourite: "shared a favourite", discovery: "discovered something", playlist: "shared a playlist", recommendation: "recommends", dna: "shared their Music DNA", milestone: "hit a milestone", room: "opened a room" };
-const REACTIONS = ["♥", "🔥", "🥹", "💃"];
 
 export function SongPicker({ onPick, label = "Search for a song" }: { onPick: (s: Song) => void; label?: string }) {
   const [q, setQ] = useState(""), [submitted, setSubmitted] = useState("");
@@ -111,7 +113,7 @@ function PostCard({ post, author, song, mine }: { post: Post; author?: ReturnTyp
     <motion.article layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="rounded-3xl bg-coal p-4">
       <div className="flex items-center gap-3">
         <Link href={author ? `/u/${author.username}` : "#"}><Avatar profile={author} /></Link>
-        <p className="min-w-0 flex-1 text-sm"><Link href={author ? `/u/${author.username}` : "#"} className="font-bold hover:underline">{author?.display_name ?? "Someone"}</Link> <span className="text-fog">{KINDS[post.kind]}</span><span className="block text-xs text-fog">{ago(post.created_at)}</span></p>
+        <p className="min-w-0 flex-1 text-sm"><Link href={author ? `/u/${author.username}` : "#"} className="font-bold hover:underline">{author?.display_name ?? "Someone"}</Link>{" "}<SampleTag id={post.author_id} /> <span className="text-fog">{KINDS[post.kind]}</span><span className="block text-xs text-fog">{ago(post.created_at)}</span></p>
         <Menu trigger={<button aria-label="Post options" className="grid size-8 place-items-center rounded-full text-fog hover:bg-raise"><Ellipsis className="size-5" /></button>}
           items={[post.author_id === me.id ? { label: "Delete post", icon: <Trash2 />, danger: true, onSelect: () => remove.mutate(undefined) } : { label: "Report", icon: <Flag />, onSelect: () => report.mutate(undefined) }]} />
       </div>
@@ -150,7 +152,7 @@ export function Feed({ authorId }: { authorId?: string }) {
     <div className="space-y-3">
       {!authorId && <><Composer /><div className="flex gap-2 py-1"><Chip selected={tab === "following"} onClick={() => setTab("following")}>Following</Chip><Chip selected={tab === "everyone"} onClick={() => setTab("everyone")}>Everyone</Chip></div></>}
       {!data ? <Loading rows={3} className="[&>*]:h-40" /> : data.posts.length === 0 ? <Empty icon={<MessageSquare />} title="Quiet in here">{authorId ? "Nothing shared yet." : "Follow a few people or post what you're hearing."}</Empty>
-        : data.posts.map((p) => <PostCard key={p.id} post={p} author={people.get(p.author_id)} song={songs.get(p.song_id ?? "")} mine={data.mine.get(p.id)?.emoji} />)}
+        : data.posts.map((p) => <Contained key={p.id} name="This post"><PostCard post={p} author={people.get(p.author_id)} song={songs.get(p.song_id ?? "")} mine={data.mine.get(p.id)?.emoji} /></Contained>)}
       {data?.more && <Button variant="soft" className="w-full" onClick={() => setLimit(limit + 10)}>Show more</Button>}
     </div>
   );

@@ -90,4 +90,32 @@ describe("demo backend follows the same rules as the database", () => {
     await a.d.update("profiles", { id: a.id }, { visibility: "private" });
     expect(await b.d.list("saved_songs", { eq: { user_id: a.id } })).toHaveLength(0);
   });
+
+  it("tells you once about repeated follows, and accepts only VYBEE's reactions", async () => {
+    const { a, b } = await world(), news = async () => (await a.d.list("notifications", { eq: { user_id: a.id, actor_id: b.id, type: "follow" } })).length;
+    for (let i = 0; i < 5; i++) { await b.d.insert("follows", { follower_id: b.id, following_id: a.id }); await b.d.remove("follows", { follower_id: b.id, following_id: a.id }); }
+    expect(await news()).toBe(1);
+    const c = await a.d.rpc("start_conversation", { p_user: b.id });
+    await a.d.insert("messages", { conversation_id: c, author_id: a.id, body: "hi" });
+    const [m] = await b.d.list("messages", { eq: { conversation_id: c } });
+    await b.d.insert("message_reactions", { message_id: m.id, user_id: b.id, emoji: "❤️" });
+    await expect(b.d.insert("message_reactions", { message_id: m.id, user_id: b.id, emoji: "SPAM" })).rejects.toThrow(/reactions/);
+    expect((await b.d.rpc("inbox", {})).find((x) => x.id === c)).toMatchObject({ other_id: a.id, last_message: { body: "hi" } });
+  });
+
+  it("deletes an account and everything in it, after checking the password", async () => {
+    const { a, b } = await world();
+    const room = await a.d.rpc("create_room", { p_title: "R", p_description: "", p_private: false, p_queue_mode: "open", p_hue: 1 });
+    await b.d.rpc("join_room", { p_room: room });
+    await a.d.insert("social_posts", { author_id: a.id, kind: "discovery", body: "mine" });
+    const c = await a.d.rpc("start_conversation", { p_user: b.id }); await a.d.insert("messages", { conversation_id: c, author_id: a.id, body: "hi" });
+    await expect(a.d.auth.deleteAccount("wrong")).rejects.toThrow(/isn't right/);
+    await a.d.auth.deleteAccount("password123");
+    expect(await a.d.auth.userId()).toBeNull();
+    expect(await b.d.list("profiles", { eq: { id: a.id } })).toEqual([]);
+    expect(await b.d.list("social_posts", { eq: { author_id: a.id } })).toEqual([]);
+    expect(await b.d.list("messages", { eq: { conversation_id: c } })).toEqual([]);
+    expect((await b.d.list("listening_rooms", { eq: { id: room } }))[0].host_id).toBe(b.id);
+    await expect(a.d.auth.signIn("ana@example.test", "password123")).rejects.toThrow(/don't match/);
+  });
 });
