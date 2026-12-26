@@ -146,9 +146,8 @@ Before a public launch:
 - **Rate limits:** database writes are limited by triggers. The limiter for `/api/*` is in memory per instance, so use a shared store (for example Upstash) if you run several.
 - **Moderation:** moderators read reports at `/reports`, linked from their Settings. Add one from the Supabase SQL editor: `insert into private.moderators select id from public.profiles where username = 'your_username';`. They can take down a message, post, comment or room. Closing a person's account is done in the Supabase dashboard.
 - **YouTube details:** a daily database timer (`pg_cron`) blanks any older than 30 days. Without that extension, call `public.tidy_youtube()` once a day another way.
-- **Account deletion and data export** are not built, and you will likely be legally required to offer them.
+- **Data export** is not built, and you will likely be legally required to offer it. People can delete their own account in Settings.
 - Keep email confirmation on in Supabase Auth (it is by default) and add CAPTCHA to sign-up. People choose their password after opening the emailed link, and the database drops any password set before that.
-- Add a Content Security Policy once your domains are fixed.
 
 ## Not built yet
 
