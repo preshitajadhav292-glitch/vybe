@@ -10,6 +10,7 @@ import { ensureSongs, useLive } from "@/lib/data";
 import { playerHooks, usePlayer } from "@/lib/player";
 import { cn, cssHeight } from "@/lib/utils";
 import { Avatar, Bars } from "./art";
+import { LoadTrouble } from "./load-trouble";
 import { PlayerBar } from "./player-bar";
 import { YouTubeDock } from "./youtube-dock";
 import { MeContext, useSession, type Me } from "./providers";
@@ -109,7 +110,7 @@ function Frame({ me, children }: { me: Me; children: React.ReactNode }) {
         <Link href="/profile" aria-label="Your profile"><Avatar profile={me} size={32} /></Link>
       </header>
       <motion.main id="main" key={path.split("/")[1]} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28 }}
-        className="mx-auto w-full max-w-[1320px] px-4 pt-6 pb-[calc(14rem+var(--dock-h,0px))] sm:px-8 lg:pb-[calc(10rem+var(--dock-h,0px))]">{children}</motion.main>
+        className="mx-auto w-full max-w-[1320px] px-4 pt-6 pb-[calc(14rem+var(--dock-h,0px))] sm:px-8 lg:pb-[calc(10rem+var(--dock-h,0px))]"><LoadTrouble />{children}</motion.main>
       <YouTubeDock />
       <div ref={barHeight} className="pointer-events-none fixed inset-x-0 bottom-0 z-40">
         <PlayerBar />

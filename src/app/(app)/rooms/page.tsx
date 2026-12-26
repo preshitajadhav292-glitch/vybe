@@ -20,7 +20,7 @@ export default function Rooms() {
         <div className="relative flex-1"><KeyRound className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-fog" /><Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Invite code or link" aria-label="Invite code or link" className="pl-10" /></div>
         <Button type="submit" variant="soft" disabled={!code.trim()}>Join</Button>
       </form>
-      {isError ? <Empty title="Couldn't load rooms" action={<Button onClick={() => refetch()}>Try again</Button>} />
+      {isError && !data ? <Empty title="Couldn't load rooms" action={<Button onClick={() => refetch()}>Try again</Button>} />
         : !data ? <div className="mt-8 grid gap-4 md:grid-cols-2"><Skeleton className="h-72" /><Skeleton className="h-72" /></div>
         : !first ? <Empty icon={<Radio />} title="No rooms are open" action={<Button onClick={() => setCreating(true)}>Start the first one</Button>}>Pick a song, open the doors and send the link.</Empty>
         : <>

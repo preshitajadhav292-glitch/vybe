@@ -12,7 +12,8 @@ const fail = (error: { message: string; code?: string } | null) => {
 };
 
 export function createSupabaseDb(url: string, key: string): Db & { client: SupabaseClient } {
-  const sb = createBrowserClient(url, key);
+  // React Query already retries once. Supabase's own three slower retries on top kept a failed page looking busy for 15 seconds.
+  const sb = createBrowserClient(url, key, { db: { retry: false } });
   return {
     mode: "supabase", client: sb,
     auth: {

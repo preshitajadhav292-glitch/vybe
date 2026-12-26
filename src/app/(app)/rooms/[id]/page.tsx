@@ -54,7 +54,7 @@ function useRoom(id: string, code: string | null) {
     document.addEventListener("visibilitychange", seen); // a laptop or phone that was asleep
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", seen); };
   }, [joined, id]);
-  return { ...query, joined, joinError, rejoin: () => { setJoined(false); setVisit((n) => n + 1); } };
+  return { ...query, joined, joinError, rejoin: () => { setJoined(false); setJoinError(null); setVisit((n) => n + 1); } };
 }
 
 function Reactions({ bursts }: { bursts: Burst[] }) {
@@ -146,7 +146,7 @@ function RoomView() {
   const leave = useAction(async () => { usePlayer.getState().leaveRoom(); await db().rpc("leave_room", { p_room: id }); router.push("/rooms"); }, [["rooms"]]);
   const end = useAction(async () => { usePlayer.getState().leaveRoom(); await db().rpc("end_room", { p_room: id }); router.push("/rooms"); }, [["rooms"]], "Room closed");
 
-  if (joinError) return <Empty icon={<Lock />} title="Can't join this room" action={<LinkButton href="/rooms">See open rooms</LinkButton>}>{joinError}</Empty>;
+  if (joinError) return <Empty icon={<Lock />} title="Can't join this room" action={<span className="flex gap-2"><Button onClick={rejoin}>Try again</Button><LinkButton href="/rooms">See open rooms</LinkButton></span>}>{joinError}</Empty>;
   if (!data) return <div className="grid gap-4 lg:grid-cols-[16rem_1fr_22rem]"><Skeleton className="h-96" /><Skeleton className="h-[32rem]" /><Skeleton className="h-96" /></div>;
   // A private room disappears for someone who was removed, so this comes before "ended".
   if (removed) return <Empty title="You're no longer in this room" action={<span className="flex gap-2"><Button onClick={rejoin}>Rejoin</Button><LinkButton href="/rooms">See open rooms</LinkButton></span>}>You were away for a while, or a moderator removed you.</Empty>;

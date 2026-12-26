@@ -56,7 +56,7 @@ export default function Library() {
       {tab === "history" && (!history ? <Loading /> : history.length ? history.map((h) => { const s = songs.get(h.song_id); return s ? <SongRow key={h.id} song={s} note={ago(h.played_at)} /> : null; }) : <Empty icon={<History />} title="No plays yet">Songs you listen to for more than 15 seconds appear here.</Empty>)}
       {tab === "public" && <><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search public playlists" aria-label="Search public playlists" className="mb-5 max-w-md" />{!pub ? <Loading /> : pub.length ? <PlaylistGrid lists={pub} /> : <Empty title="No playlists match" />}</>}
       {tab === "apple" && (!apple?.authorized ? <Empty title="Apple Music isn't connected" action={<Button onClick={() => router.push("/settings")}>Go to Settings</Button>}>Connect it to see the songs in your own library.</Empty>
-        : appleLibrary.isLoading ? <Loading /> : appleLibrary.data?.length ? appleLibrary.data.map((s) => <SongRow key={s.id} song={s} queue={appleLibrary.data} />) : <Empty title="Your Apple Music library looks empty" />)}
+        : !appleLibrary.data ? <Loading /> : appleLibrary.data.length ? appleLibrary.data.map((s) => <SongRow key={s.id} song={s} queue={appleLibrary.data} />) : <Empty title="Your Apple Music library looks empty" />)}
       <Modal open={creating} onClose={() => setCreating(false)} title="New playlist">
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (title.trim()) create.mutate(undefined); }}>
           <Field label="Name"><Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} /></Field>

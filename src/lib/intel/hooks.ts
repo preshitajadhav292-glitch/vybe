@@ -50,7 +50,7 @@ export function useRecommendations() {
   // Songs friends have played or saved, and what's trending on Audius, so suggestions aren't limited to what you've already met.
   const theirs = [...new Set((people ?? []).flatMap((p) => [...p.plays.map((x) => x.song_id), ...p.saved]))].filter((id) => !id.startsWith("demo:")).sort().slice(0, 200);
   const shared = useSongs(theirs);
-  const trending = useQuery({ queryKey: ["audius-trending", "all"], staleTime: 600_000, queryFn: () => audiusTrending() }).data;
+  const trending = useQuery({ queryKey: ["audius-trending", "all"], staleTime: 600_000, meta: { ownRetry: true }, queryFn: () => audiusTrending() }).data;
   return useMemo(() => {
     if (!mine || !people) return null;
     const heard = new Map<string, number>(); mine.plays.forEach((p) => heard.set(p.song_id, (heard.get(p.song_id) ?? 0) + 1));

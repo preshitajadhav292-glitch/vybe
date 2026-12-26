@@ -252,6 +252,13 @@ await step("sign out and back in", async () => {
   await a.setViewportSize({ width: 1440, height: 900 }); await a.goto(`${base}/home`); await a.getByRole("button", { name: "Sign out" }).click(); await a.waitForURL(base + "/");
   await a.goto(`${base}/login`); await a.getByLabel("Email").fill(`maya${run}@example.test`); await a.getByLabel("Password", { exact: true }).fill("password123"); await a.getByRole("button", { name: "Log in" }).click(); await a.waitForURL(/home/);
 });
+if (separate) await step("a page that couldn't load says so and recovers with one tap", async () => {
+  await a.route("**/rest/v1/playlists*", (route) => route.abort()); await a.goto(`${base}/library`);
+  await a.getByText("Some of this page couldn't load").waitFor(); await shot(a, "15-retry");
+  await a.unroute("**/rest/v1/playlists*"); await a.getByRole("button", { name: "Try again" }).click();
+  await a.getByText("Mix " + run).waitFor(); await a.getByText("Some of this page couldn't load").waitFor({ state: "detached" });
+  await ctxA.setOffline(true); await a.getByText("You're offline").waitFor(); await ctxA.setOffline(false); await a.getByText("You're offline").waitFor({ state: "detached" });
+});
 await step("the content security policy blocked nothing the app needs", async () => {
   const blocked = errors.filter((e) => /Content Security Policy|violates/i.test(e)); if (blocked.length) throw new Error(blocked.join(" | "));
 });

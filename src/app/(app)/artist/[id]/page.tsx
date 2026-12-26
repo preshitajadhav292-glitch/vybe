@@ -14,8 +14,8 @@ import { usePlayer } from "@/lib/player";
 
 export default function ArtistPage() {
   const id = decodeURIComponent(useParams<{ id: string }>().id), play = usePlayer((s) => s.play);
-  const { data, isLoading } = useQuery({ queryKey: ["artist", id], queryFn: () => (id.startsWith("apple:") ? appleCatalog : id.startsWith("audius:") ? audiusCatalog : demoCatalog).artist(id) });
-  if (isLoading) return <Loading rows={6} />;
+  const { data } = useQuery({ queryKey: ["artist", id], queryFn: () => (id.startsWith("apple:") ? appleCatalog : id.startsWith("audius:") ? audiusCatalog : demoCatalog).artist(id) });
+  if (data === undefined) return <Loading rows={6} />;
   if (!data) return <Empty title="Artist not found" action={<LinkButton href="/discover">Back to Discover</LinkButton>} />;
   return (
     <>
