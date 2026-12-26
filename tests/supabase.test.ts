@@ -1,23 +1,28 @@
 // Integration tests for the real database rules. Needs `npx supabase start` and:
-//   SUPABASE_TEST_URL, SUPABASE_TEST_ANON_KEY
+//   SUPABASE_TEST_URL, SUPABASE_TEST_ANON_KEY, SUPABASE_TEST_SERVICE_KEY (all set by `npm run test:db`)
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 
-const url = process.env.SUPABASE_TEST_URL, key = process.env.SUPABASE_TEST_ANON_KEY;
+const url = process.env.SUPABASE_TEST_URL, key = process.env.SUPABASE_TEST_ANON_KEY, serviceKey = process.env.SUPABASE_TEST_SERVICE_KEY;
 const song = "demo:juno-vale-rem", other = "demo:tomo-ishida-trio-steam";
 type User = { sb: SupabaseClient; id: string };
 const run = Date.now().toString(36).slice(-6);
 
 async function user(name: string): Promise<User> {
   const sb = createClient(url!, key!, { auth: { persistSession: false } });
-  const { data, error } = await sb.auth.signUp({ email: `${name}${run}@example.test`, password: "password123", options: { data: { username: name + run, display_name: name } } });
+  const email = `${name}${run}@example.test`, password = "password123";
+  // Made by the administrator, so these tests don't each need to open a confirmation email.
+  const admin = createClient(url!, serviceKey!, { auth: { persistSession: false } });
+  const made = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { username: name + run, display_name: name } });
+  if (made.error) throw made.error;
+  const { error } = await sb.auth.signInWithPassword({ email, password });
   if (error) throw error;
-  return { sb, id: data.user!.id };
+  return { sb, id: made.data.user.id };
 }
 const ok = <T>(r: { data: T; error: { message: string } | null }) => { if (r.error) throw new Error(r.error.message); return r.data as NonNullable<T>; };
 const rows = async (u: User, table: string, column: string, value: string) => ok(await u.sb.from(table).select("*").eq(column, value)) as Record<string, unknown>[];
 
-describe.skipIf(!url || !key)("Supabase row level security and realtime", () => {
+describe.skipIf(!url || !key || !serviceKey)("Supabase row level security and realtime", () => {
   let a: User, b: User, c: User, room: string, code: string;
   beforeAll(async () => { [a, b, c] = await Promise.all([user("ana"), user("ben"), user("cat")]); });
 

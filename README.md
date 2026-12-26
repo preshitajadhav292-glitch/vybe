@@ -31,7 +31,7 @@ cp .env.example .env.local   # fill in the three Supabase values
 npm run dev
 ```
 
-Password reset emails from the local stack appear at http://127.0.0.1:54324.
+Sign-up and password reset emails from the local stack appear at http://127.0.0.1:54324.
 
 ### Hosted
 
@@ -144,7 +144,7 @@ Before a public launch:
 - **Rate limits:** database writes are limited by triggers. The limiter for `/api/*` is in memory per instance, so use a shared store (for example Upstash) if you run several.
 - **Moderation:** reports are saved in the `reports` table. There is no admin screen yet.
 - **Account deletion and data export** are not built, and you will likely be legally required to offer them.
-- Turn on email confirmation in Supabase Auth and add CAPTCHA to sign-up.
+- Keep email confirmation on in Supabase Auth (it is by default) and add CAPTCHA to sign-up. People choose their password after opening the emailed link, and the database drops any password set before that.
 - Add a Content Security Policy once your domains are fixed.
 
 ## Not built yet

@@ -18,9 +18,10 @@ export function createSupabaseDb(url: string, key: string): Db & { client: Supab
     auth: {
       async userId() { const { data } = await sb.auth.getSession(); return data.session?.user.id ?? null; },
       onChange(fn) { const { data } = sb.auth.onAuthStateChange((_e, s) => fn(s?.user.id ?? null)); return () => data.subscription.unsubscribe(); },
-      async signUp({ email, password, username, displayName }) {
-        const { data, error } = await sb.auth.signUp({ email, password, options: { data: { username, display_name: displayName }, emailRedirectTo: `${location.origin}/auth/callback?next=/onboarding` } });
-        fail(error); return { needsConfirmation: !data.session };
+      async signUp({ email, next }) {
+        const finish = `/finish-signup${next ? `?next=${encodeURIComponent(next)}` : ""}`;
+        fail((await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(finish)}` } })).error);
+        return { needsConfirmation: true };
       },
       async signIn(email, password) { fail((await sb.auth.signInWithPassword({ email, password })).error); },
       async signOut() { fail((await sb.auth.signOut()).error); },

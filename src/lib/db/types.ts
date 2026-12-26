@@ -31,7 +31,8 @@ export type ChannelHandlers = {
 };
 export type Channel = { send: (event: string, payload: Record<string, unknown>) => void; close: () => void };
 
-export type SignUp = { email: string; password: string; username: string; displayName: string };
+/** With Supabase only the email is used: the rest is chosen after the emailed link is opened, so nobody can set a password for someone else's address. */
+export type SignUp = { email: string; next?: string; password?: string; username?: string; displayName?: string };
 export interface Auth {
   userId(): Promise<string | null>;
   onChange(fn: (userId: string | null) => void): () => void;

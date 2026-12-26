@@ -9,7 +9,7 @@
     "lint": "eslint src scripts tests",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:db": "eval \"$(supabase status -o env | grep -E '^(API_URL|ANON_KEY)=')\" && SUPABASE_TEST_URL=$API_URL SUPABASE_TEST_ANON_KEY=$ANON_KEY vitest run",
+    "test:db": "eval \"$(supabase status -o env | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY|MAILPIT_URL)=')\" && SUPABASE_TEST_URL=$API_URL SUPABASE_TEST_ANON_KEY=$ANON_KEY SUPABASE_TEST_SERVICE_KEY=$SERVICE_ROLE_KEY SUPABASE_TEST_MAIL_URL=$MAILPIT_URL vitest run",
     "verify": "bash scripts/verify.sh",
     "seed:generate": "tsx scripts/seed-sql.ts"
   },

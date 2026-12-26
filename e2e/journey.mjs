@@ -47,11 +47,26 @@ const run = Date.now().toString(36).slice(-5);
 const step = async (name, fn) => { try { await fn(); console.log("ok   ", name); } catch (e) { failures.push(name); console.log("FAIL ", name, "-", e.message.split("\n").slice(0, 4).join(" | ")); await a.screenshot({ path: `${shots}/fail-${failures.length}.png` }).catch(() => {}); await b.screenshot({ path: `${shots}/fail-${failures.length}-b.png` }).catch(() => {}); } };
 const shot = (p, n) => p.screenshot({ path: `${shots}/${n}.png` });
 
+/** The link in the newest email to an address, read from the local Supabase mailbox. */
+async function emailedLink(to) {
+  const mail = process.env.MAIL_URL ?? "http://127.0.0.1:54324";
+  for (let i = 0; i < 50; i++) {
+    const { messages } = await (await fetch(`${mail}/api/v1/search?query=${encodeURIComponent(`to:${to}`)}`)).json();
+    if (messages?.length) return /href="([^"]*\/verify[^"]*)"/.exec((await (await fetch(`${mail}/api/v1/message/${messages[0].ID}`)).json()).HTML)[1].replace(/&amp;/g, "&");
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`no email arrived for ${to}`);
+}
 async function signup(p, name) {
+  const email = `${name.toLowerCase()}${run}@example.test`;
   await p.goto(`${base}/signup`);
+  if (separate) { // with Supabase, the emailed link comes first and the password after it
+    await p.getByLabel("Email").fill(email); await p.getByRole("button", { name: "Email me a link" }).click();
+    await p.getByText("Check your email").waitFor(); await p.goto(await emailedLink(email)); await p.waitForURL(/finish-signup/);
+  }
   await p.getByLabel("Name", { exact: true }).fill(name);
   await p.getByLabel("Username").fill(name.toLowerCase() + run);
-  await p.getByLabel("Email").fill(`${name.toLowerCase()}${run}@example.test`);
+  if (!separate) await p.getByLabel("Email").fill(email);
   await p.getByLabel("Password", { exact: true }).fill("password123");
   await p.getByRole("button", { name: "Create account" }).click();
   await p.waitForURL(/onboarding/);

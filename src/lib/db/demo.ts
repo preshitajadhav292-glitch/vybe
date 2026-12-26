@@ -302,6 +302,7 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
     async userId() { const u = me(); return u && load().profiles.some((p) => p.id === u) ? u : null; },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     async signUp({ email, password, username, displayName }) {
+      if (!password || !username || !displayName) return err("Fill in every field.");
       const e = email.trim().toLowerCase(), d = await digest(e, password), name = username.toLowerCase();
       const id = write((s) => {
         if (s.accounts.some((a) => a.email === e)) err("An account with this email already exists.");
