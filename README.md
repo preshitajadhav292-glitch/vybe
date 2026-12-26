@@ -133,6 +133,8 @@ npm run test:db        # also row level security and realtime, needs `supabase s
 npm run verify         # builds both modes and runs a two-person browser journey (needs supabase start)
 ```
 
+GitHub runs all of these on every pull request (`.github/workflows/tests.yml`), against a throwaway Supabase and stand-ins for YouTube and Audius, so it needs no keys.
+
 `verify` uses Playwright's Chromium (`npx playwright install chromium`), or set `CHROME_PATH`.
 
 ## Deployment

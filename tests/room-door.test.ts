@@ -1,6 +1,6 @@
 // Who can get into a room, and what happens to people who are removed. Needs a local Supabase (`npm run test:db`).
 import { beforeAll, describe, expect, it } from "vitest";
-import { admin, codeOf, ok, openRoom, ready, rows, user, type User } from "./helpers";
+import { admin, codeOf, ok, openRoom, ready, realtimeReady, rows, user, type User } from "./helpers";
 
 /** The live channel a member's app listens to. */
 async function topic(u: User, room: string) {
@@ -17,7 +17,7 @@ async function listen(u: User, name: string) {
 
 describe.skipIf(!ready)("the room door", () => {
   let host: User, guest: User, friend: User;
-  beforeAll(async () => { [host, guest, friend] = await Promise.all([user("dora"), user("gus"), user("fay")]); });
+  beforeAll(async () => { [host, guest, friend] = await Promise.all([user("dora"), user("gus"), user("fay")]); await realtimeReady(host); });
 
   it("stops live messages the moment someone is removed", async () => {
     const room = await openRoom(host), code = await codeOf(host, room);

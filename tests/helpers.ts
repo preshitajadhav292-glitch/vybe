@@ -24,3 +24,15 @@ export const rows = async (u: User, table: string, column: string, value: string
 export const openRoom = async (u: User, isPrivate = true, song: string | null = null) =>
   ok(await u.sb.rpc("create_room", { p_title: "Test", p_description: "", p_private: isPrivate, p_queue_mode: "open", p_hue: 10, p_song: song })) as string;
 export const codeOf = async (u: User, room: string) => (await rows(u, "room_invites", "room_id", room))[0].code as string;
+/** Waits until live messages flow. A Supabase that has only just started drops the first ones while it connects to its own database. */
+export async function realtimeReady(u: User) {
+  const room = await openRoom(u); let heard = false;
+  await u.sb.realtime.setAuth();
+  const channel = u.sb.channel(`room:${room}:0`, { config: { private: true } }).on("broadcast", { event: "change" }, () => { heard = true; }).subscribe();
+  for (let i = 0; i < 60 && !heard; i++) {
+    ok(await admin().from("room_participants").update({ last_seen_at: new Date().toISOString() }).eq("room_id", room));
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  await u.sb.removeChannel(channel);
+  if (!heard) throw new Error("Supabase Realtime never became ready");
+}

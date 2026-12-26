@@ -1,12 +1,12 @@
 // Integration tests for the real database rules. Needs a local Supabase (`npm run test:db`).
 import { beforeAll, describe, expect, it } from "vitest";
-import { client, ok, ready, rows, user, type User } from "./helpers";
+import { client, ok, ready, realtimeReady, rows, user, type User } from "./helpers";
 
 const song = "demo:juno-vale-rem", other = "demo:tomo-ishida-trio-steam";
 
 describe.skipIf(!ready)("Supabase row level security and realtime", () => {
   let a: User, b: User, c: User, room: string, code: string;
-  beforeAll(async () => { [a, b, c] = await Promise.all([user("ana"), user("ben"), user("cat")]); });
+  beforeAll(async () => { [a, b, c] = await Promise.all([user("ana"), user("ben"), user("cat")]); await realtimeReady(c); });
 
   it("creates a profile for each new account and blocks anonymous reads", async () => {
     expect((await rows(a, "profiles", "id", a.id))[0].username).toMatch(/^ana/);

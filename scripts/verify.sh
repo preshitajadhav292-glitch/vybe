@@ -21,7 +21,9 @@ serve "$root" 3100 /tmp/demo.log
 serve "$tmp" 3200 /tmp/sb-app.log
 sleep 4
 cd "$root"
+failed=0
 timeout 300 node e2e/journey.mjs http://localhost:3100 /tmp/shots-demo > /tmp/e2e-demo.log 2>&1 & d=$!
-timeout 300 node e2e/journey.mjs http://localhost:3200 /tmp/shots-sb --two-contexts > /tmp/e2e-sb.log 2>&1 || true
-wait $d || true
+timeout 300 node e2e/journey.mjs http://localhost:3200 /tmp/shots-sb --two-contexts > /tmp/e2e-sb.log 2>&1 || failed=1
+wait $d || failed=1
 echo "== DEMO"; cat /tmp/e2e-demo.log; echo "== SUPABASE"; cat /tmp/e2e-sb.log
+exit $failed

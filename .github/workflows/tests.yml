@@ -1,0 +1,46 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push replaces a run that is still going, which saves free minutes.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quick:
+    name: Lint, types, known holes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm audit --audit-level=high
+
+  full:
+    name: Database and two-person browser run
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      # A throwaway Supabase on GitHub's machine. No keys or real accounts are involved.
+      - run: npx supabase start -x studio,imgproxy,vector,logflare,edge-runtime,supavisor,postgres-meta
+      - run: npm run test:db
+      - run: npm run verify
+        env: { CHROME_PATH: /usr/bin/google-chrome }
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with: { name: screenshots, path: "/tmp/shots-*", retention-days: 3, if-no-files-found: ignore }
