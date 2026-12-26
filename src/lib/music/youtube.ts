@@ -47,14 +47,15 @@ const ERRORS: Record<number, string> = {
 const PLAYING = 1, PAUSED = 2, BUFFERING = 3, ENDED = 0;
 
 export function createYouTubeEngine(): Engine {
-  let player: Player | null = null, frame: HTMLElement | null = null, current: Song | null = null, ended: () => void = () => {}, failed: string | null = null, asked = 0, volume = 100;
+  let player: Player | null = null, ready = false, starting: Promise<void> | null = null, turn = 0, request = 0, blocked = false, frame: HTMLElement | null = null, current: Song | null = null, ended: () => void = () => {}, failed: string | null = null, asked = 0, volume = 100;
   // The box is replaced if the app shell was left and reopened, which takes the old player with it.
-  const gone = () => !player || frame !== host || !frame?.isConnected;
+  const gone = () => !player || !ready || frame !== host || !frame?.isConnected;
 
   async function create(song: Song, startSeconds: number) {
     const YT = await loadApi();
     if (!host?.isConnected) throw new Error("Open VYBEE's main screen to play this video.");
-    player?.destroy();
+    if (ready) player?.destroy();
+    ready = false;
     frame = host;
     const mount = document.createElement("div");
     host.replaceChildren(mount);
@@ -64,36 +65,46 @@ export function createYouTubeEngine(): Engine {
         width: "100%", height: "100%", videoId: videoId(song.id),
         playerVars: { playsinline: 1, rel: 0, origin: location.origin, start: Math.floor(startSeconds) },
         events: {
-          onReady: () => { window.clearTimeout(timer); player!.setVolume(volume); resolve(); },
-          onStateChange: (e: { data: number }) => { if (e.data === PLAYING) { failed = null; asked = 0; } if (e.data === ENDED) ended(); },
-          onError: (e: { data: number }) => { failed = ERRORS[e.data] ?? "YouTube couldn't play this video."; },
+          onReady: () => { window.clearTimeout(timer); ready = true; player!.setVolume(volume); resolve(); },
+          onStateChange: (e: { data: number }) => { if (e.data === PLAYING) { failed = null; blocked = false; asked = 0; } if (e.data === ENDED) ended(); },
+          onError: (e: { data: number }) => { failed = ERRORS[e.data] ?? "YouTube couldn't play this video."; blocked = e.data in ERRORS; asked = 0; },
           onAutoplayBlocked: () => { asked = 0; failed = "Tap play on the video to start it."; },
         },
       });
     });
   }
 
+  const begin = (song: Song, seconds: number) => (starting = create(song, seconds).finally(() => { starting = null; }));
+
   return {
     async load(song, startMs, onEnded) {
-      failed = null; asked = 0; ended = onEnded; current = song;
-      if (gone()) return create(song, startMs / 1000);
+      const mine = ++turn;
+      failed = null; blocked = false; asked = 0; ended = onEnded; current = song;
+      // YouTube's player has no commands until it is ready. Wait for it, then use the latest choice.
+      if (starting) await starting.catch(() => {});
+      if (mine !== turn) return;
+      if (gone()) return begin(song, startMs / 1000);
       player!.cueVideoById({ videoId: videoId(song.id), startSeconds: startMs / 1000 });
     },
     async play() {
+      const mine = ++request;
       failed = null;
-      if (current && gone()) await create(current, 0);
-      asked = Date.now(); player?.playVideo();
+      if (starting) await starting;
+      if (current && gone()) await begin(current, 0);
+      if (!ready || mine !== request) return; // paused or stopped while it was getting ready
+      asked = Date.now(); player!.playVideo();
     },
-    pause() { asked = 0; player?.pauseVideo(); },
+    pause() { request++; asked = 0; if (ready) player!.pauseVideo(); },
     async seek(ms) {
       // seekTo starts a video that was only cued, so cue it again at the new spot instead.
+      if (!ready) return;
       const state = player?.getPlayerState?.();
       if (current && state !== PLAYING && state !== PAUSED && state !== BUFFERING && state !== ENDED) player?.cueVideoById({ videoId: videoId(current.id), startSeconds: ms / 1000 });
       else player?.seekTo(ms / 1000, true);
     },
     position: () => (player?.getCurrentTime?.() ?? 0) * 1000,
     setVolume(v) { volume = Math.round(v * 100); player?.setVolume?.(volume); },
-    stop() { asked = 0; player?.stopVideo?.(); },
+    stop() { request++; asked = 0; player?.stopVideo?.(); },
     level: () => null,
     playing() {
       const state = player?.getPlayerState?.();
@@ -102,5 +113,6 @@ export function createYouTubeEngine(): Engine {
       return !on && asked && Date.now() - asked < 2000 ? null : on; // give a requested start a moment
     },
     fault: () => failed,
+    unplayable: () => blocked,
   };
 }

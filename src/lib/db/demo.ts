@@ -261,7 +261,7 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
     room_add_song(s, { p_room, p_song }) {
       const u = user(), mineRole = role(s, p_room) ?? err("Join the room first."), r = liveRoom(s, p_room);
       if (s.room_queue.some((q) => q.room_id === p_room && q.song_id === p_song && (q.status === "queued" || q.status === "suggested"))) err("That song is already in line.");
-      const q: QueueItem = { id: crypto.randomUUID(), room_id: p_room, song_id: p_song, added_by: u, status: r.queue_mode === "open" || mineRole !== "listener" ? "queued" : "suggested", position: Date.now(), vote_count: 0, created_at: now() };
+      const q: QueueItem = { id: crypto.randomUUID(), room_id: p_room, song_id: p_song, added_by: u, status: r.queue_mode === "open" || mineRole !== "listener" ? "queued" : "suggested", position: Date.now(), vote_count: 0, unplayable_for: [], created_at: now() };
       s.room_queue.push(q); emit("room_queue", "INSERT", q);
       if (q.status === "queued" && !r.current_item_id) { playNext(s, r); emit("listening_rooms", "UPDATE", r); }
       return q.id;
@@ -274,6 +274,13 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
         const dur = s.songs.find((x) => x.id === r.current_song_id)?.duration_ms ?? 0;
         if (r.current_item_id !== p_item || !r.is_playing || pos < dur - 1500) return;
         playNext(s, r); emit("listening_rooms", "UPDATE", r); return;
+      }
+      if (p_action === "unplayable") {
+        const u = user(), q = s.room_queue.find((x) => x.id === p_item); if (!q || r.current_item_id !== p_item) return;
+        const reports = (q.unplayable_for = [...new Set([...(q.unplayable_for ?? []), u])]);
+        const people = s.room_participants.filter((p) => p.room_id === p_room && (since(p.last_seen_at) < MISSING || p.user_id === u));
+        if (mineRole !== "listener" || people.filter((p) => reports.includes(p.user_id)).length * 2 >= people.length) { playNext(s, r); emit("listening_rooms", "UPDATE", r); }
+        return;
       }
       if (mineRole === "listener") err("Only the host and moderators can control the music.");
       const item = s.room_queue.find((q) => q.id === p_item && q.room_id === p_room);

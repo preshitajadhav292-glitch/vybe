@@ -54,7 +54,7 @@ export function seedStore(now = Date.now()): Store {
       started_at: new Date(now - minutes * 60000).toISOString(), paused_ms: 0, member_count: people.length + 1, live_epoch: 0, last_active_at: at(0), ended_at: null, created_at: at(180) });
     s.room_invites.push({ room_id: id, code: hash(id).toString(36).toUpperCase().slice(0, 7), created_at: at(180), expires_at: at(-7 * 1440) });
     [host, ...people].forEach((p, i) => s.room_participants.push({ room_id: id, user_id: ID[p], role: i === 0 ? "host" : i === 1 ? "moderator" : "listener", muted: false, joined_at: at(170 - i * 9), last_seen_at: at(0) }));
-    queue.forEach((q, i) => s.room_queue.push({ id: uid(id + i), room_id: id, song_id: q.id, added_by: ID[[host, ...people][i % (people.length + 1)]], status: i ? "queued" : "playing", position: i, vote_count: i ? (7 - i) % 4 : 0, created_at: at(100 - i) }));
+    queue.forEach((q, i) => s.room_queue.push({ id: uid(id + i), room_id: id, song_id: q.id, added_by: ID[[host, ...people][i % (people.length + 1)]], status: i ? "queued" : "playing", position: i, vote_count: i ? (7 - i) % 4 : 0, unplayable_for: [], created_at: at(100 - i) }));
     chat.forEach(([p, body], i) => s.messages.push(msg({ id: uid(id + "m" + i), room_id: id, author_id: ID[p], body, created_at: at((chat.length - i) * 2.4) })));
   };
   room("late", "alexplays", "Late night, lights low", "Dream pop and quiet soul for people who should be asleep.", 275, "open", ["priya.wav", "elif", "hana_t"],

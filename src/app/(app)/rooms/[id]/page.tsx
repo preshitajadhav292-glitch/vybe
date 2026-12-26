@@ -123,6 +123,17 @@ function RoomView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- same as above
   }, [stamp]);
 
+  // A video that can't play here: say so for a moment, then tell the room. The host's or a moderator's word skips it, or half the room's.
+  const unplayable = usePlayer((s) => s.unplayable), stuck = tunedIn && !!current && unplayable === current.id ? room?.current_item_id : null;
+  useEffect(() => {
+    if (!stuck) return;
+    const t = setTimeout(() => {
+      toast(controls ? "Skipped a video that can't be played." : "This video can't play for you. If it's the same for half the room, it's skipped.");
+      void db().rpc("room_control", { p_room: id, p_action: "unplayable", p_item: stuck }).catch(() => {});
+    }, 4000);
+    return () => clearTimeout(t);
+  }, [stuck, controls, id]);
+
   // Removed by a moderator: stop the audio.
   const removed = !!data && joined && !mine && !room?.ended_at;
   useEffect(() => { if (removed && tunedIn) usePlayer.getState().leaveRoom(); }, [removed, tunedIn]);

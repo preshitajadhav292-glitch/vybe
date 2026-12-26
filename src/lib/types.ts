@@ -34,7 +34,7 @@ export type Room = {
 };
 export type RoomInvite = { room_id: string; code: string; created_at: string; expires_at: string };
 export type Participant = { room_id: string; user_id: string; role: RoomRole; muted: boolean; joined_at: string; last_seen_at: string };
-export type QueueItem = { id: string; room_id: string; song_id: string; added_by: string | null; status: QueueStatus; position: number; vote_count: number; created_at: string };
+export type QueueItem = { id: string; room_id: string; song_id: string; added_by: string | null; status: QueueStatus; position: number; vote_count: number; /** People whose browser couldn't play it. */ unplayable_for: string[]; created_at: string };
 export type QueueVote = { item_id: string; user_id: string };
 export type Conversation = { id: string; last_message_at: string; created_at: string };
 export type ConversationMember = { conversation_id: string; user_id: string; last_read_at: string };

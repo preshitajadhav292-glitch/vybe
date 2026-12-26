@@ -20,7 +20,7 @@ export type RpcMap = {
   start_conversation: [{ p_user: string }, string];
   delete_message: [{ p_id: string }, void];
 };
-export type RoomAction = "skip" | "play_item" | "pause" | "resume" | "seek" | "approve" | "remove" | "top" | "advance";
+export type RoomAction = "skip" | "play_item" | "pause" | "resume" | "seek" | "approve" | "remove" | "top" | "advance" | "unplayable";
 export type Change = { table: TableName; op: "INSERT" | "UPDATE" | "DELETE"; row: Record<string, unknown> };
 export type ChannelStatus = "connecting" | "live" | "reconnecting";
 export type ChannelHandlers = {

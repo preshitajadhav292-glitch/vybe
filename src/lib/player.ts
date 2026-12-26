@@ -22,6 +22,7 @@ type Listening = { userId: string; song: Song; listenedMs: number; roomId: strin
 export type RoomLink = { id: string; title: string; room: Room; song: Song | null };
 type State = {
   song: Song | null; queue: Song[]; index: number; playing: boolean; loading: boolean; volume: number; muted: boolean; error: string | null;
+  /** The song that turned out to be removed or blocked, if the current one was. */ unplayable: string | null;
   position: number; room: RoomLink | null; queueOpen: boolean;
   play(song: Song, queue?: Song[]): Promise<void>;
   toggle(): Promise<void>; next(): Promise<void>; previous(): Promise<void>; seek(ms: number): Promise<void>;
@@ -50,6 +51,12 @@ export const usePlayer = create<State>()((set, get) => {
     if (!active || get().loading) return;
     const fault = active.fault?.() ?? null;
     if (fault && fault !== get().error) set({ error: fault, playing: false });
+    if (current && active.unplayable?.() && get().unplayable !== current.id) {
+      set({ unplayable: current.id });
+      // On your own, move on once the message has been up long enough to read. In a room, the room decides.
+      const gen = generation;
+      setTimeout(() => { const { room, index, queue } = get(); if (gen === generation && !room && index + 1 < queue.length) void get().next(); }, 4000);
+    }
     const on = active.playing?.() ?? null;
     if (on && current && offScreen(current)) { active.pause(); set({ playing: false }); return; }
     if (on !== null && on !== get().playing) set(on ? { playing: true, error: null } : { playing: false });
@@ -63,7 +70,7 @@ export const usePlayer = create<State>()((set, get) => {
     if (active && active !== engine) active.stop();
     active = engine; current = song; lastPos = at; playedRoom = get().room?.id ?? null;
     window.clearInterval(ticker); ticker = window.setInterval(tick, 250);
-    set({ song, position: at, loading: true, error: null, playing: false });
+    set({ song, position: at, loading: true, error: null, unplayable: null, playing: false });
     try {
       engine.setVolume(get().muted ? 0 : get().volume);
       await engine.load(song, at, () => { if (gen !== generation) return; report(); set({ playing: false, position: song.duration_ms }); if (!get().room) void get().next(); });
@@ -75,7 +82,7 @@ export const usePlayer = create<State>()((set, get) => {
     } catch (e) { if (gen === generation) set({ loading: false, playing: false, error: errorText(e) }); }
   }
   return {
-    song: null, queue: [], index: 0, playing: false, loading: false, volume: 0.8, muted: false, error: null, position: 0, room: null, queueOpen: false,
+    song: null, queue: [], index: 0, playing: false, loading: false, volume: 0.8, muted: false, error: null, unplayable: null, position: 0, room: null, queueOpen: false,
     async play(song, queue) {
       const q = queue?.length ? queue : [song];
       set({ room: null, queue: q, index: Math.max(0, q.findIndex((s) => s.id === song.id)) });

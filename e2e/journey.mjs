@@ -192,6 +192,26 @@ await step("menus and dialogs don't cover the video", async () => {
   await a.keyboard.press("Escape"); await a.getByRole("dialog").waitFor({ state: "detached" });
   await a.getByRole("button", { name: "Queue", exact: true }).click(); await expectShowing(a); await a.getByRole("button", { name: "Close queue" }).click();
 });
+await step("picking two videos quickly plays the second", async () => {
+  await a.goto(`${base}/discover`); await a.getByLabel("Search music").fill("night signal"); await a.getByLabel("Search music").press("Enter");
+  await a.getByRole("button", { name: "Play Night Signal (test video)" }).waitFor();
+  await a.evaluate(() => { for (const t of ["Night Signal", "Morning Tide"]) document.querySelector(`[aria-label="Play ${t} (test video)"]`).click(); });
+  await videoState(a, "1"); await a.waitForTimeout(600);
+  const now = await a.evaluate(() => [document.querySelectorAll("#fake-yt").length, document.getElementById("fake-yt").dataset.video, document.getElementById("fake-yt").dataset.state].join());
+  if (now !== "1,vid00000002,1") throw new Error(now);
+  if (await a.getByText(/is not a function/).count()) throw new Error("player error shown");
+});
+await step("a room skips a video that can't be played", async () => {
+  await a.goto(`${base}/rooms`); await a.getByRole("button", { name: "Start a room" }).click();
+  await a.getByLabel("Room name").fill("Blocked room " + run);
+  await a.getByLabel("Optional: pick a song to open with").fill("blocked bay"); await a.getByLabel("Optional: pick a song to open with").press("Enter");
+  await a.getByRole("dialog").getByRole("button", { name: /^(?!Search).*Blocked Bay/ }).click();
+  await a.getByRole("button", { name: "Open the room" }).click(); await a.waitForURL(/rooms\/[0-9a-f-]{36}/);
+  await a.locator("#main aside").getByRole("button", { name: /^Queue( \d+)?$/ }).click(); await a.getByRole("button", { name: "Add a song" }).click();
+  await a.getByRole("dialog").getByRole("textbox").fill("Amber"); await a.getByRole("button", { name: /Amber Hours/ }).click(); await a.keyboard.press("Escape");
+  await a.getByRole("button", { name: "Tune in" }).click(); await a.getByText("doesn't allow this video to play outside YouTube").waitFor();
+  await a.locator("section").getByText("Amber Hours").waitFor(); await shot(a, "14-skipped");
+});
 await step("a YouTube song plays for both people in a room", async () => {
   await a.goto(`${base}/rooms`); await a.getByRole("button", { name: "Start a room" }).click();
   await a.getByLabel("Room name").fill("Video room " + run);
