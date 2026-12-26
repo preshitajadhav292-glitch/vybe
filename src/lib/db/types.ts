@@ -54,5 +54,6 @@ export interface Db {
   remove<K extends TableName>(table: K, match: Partial<Tables[K]>): Promise<void>;
   rpc<R extends keyof RpcMap>(name: R, args: RpcMap[R][0]): Promise<RpcMap[R][1]>;
   channel(topic: string, handlers: ChannelHandlers, presence?: string): Channel;
+  /** Returns what to save as the profile's avatar_url. */
   uploadAvatar(userId: string, file: Blob): Promise<string>;
 }

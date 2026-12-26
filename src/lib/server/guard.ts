@@ -13,7 +13,8 @@ export function limited(key: string, max: number, windowMs: number) {
 /** Returns the caller's id, or a Response to send back. In demo mode there are no server accounts, so requests are keyed by address. */
 export async function caller(req: Request, scope: string, max: number, windowMs = 60_000): Promise<{ id: string } | Response> {
   const origin = req.headers.get("origin");
-  if (origin && new URL(origin).host !== req.headers.get("host")) return Response.json({ error: "Cross-origin requests aren't allowed." }, { status: 403 });
+  // Sandboxed pages send the word "null", which isn't an address.
+  if (origin && (!URL.canParse(origin) || new URL(origin).host !== req.headers.get("host"))) return Response.json({ error: "Cross-origin requests aren't allowed." }, { status: 403 });
   const sb = await serverSupabase();
   let id = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "local";
   if (sb) {

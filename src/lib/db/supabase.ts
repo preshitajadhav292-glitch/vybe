@@ -66,7 +66,7 @@ export function createSupabaseDb(url: string, key: string): Db & { client: Supab
     async uploadAvatar(userId, file) {
       const path = `${userId}/${Date.now()}.webp`;
       fail((await sb.storage.from("avatars").upload(path, file, { contentType: file.type })).error);
-      return sb.storage.from("avatars").getPublicUrl(path).data.publicUrl;
+      return path;
     },
   };
 }

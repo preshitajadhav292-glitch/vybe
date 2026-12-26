@@ -229,7 +229,11 @@ await step("a YouTube song plays for both people in a room", async () => {
   await a.getByRole("button", { name: "Close video" }).click();
 });
 await step("profile and settings save", async () => {
-  await a.goto(`${base}/settings`); await a.getByLabel("Bio").fill("bio " + run); await a.getByRole("button", { name: "Save profile" }).click(); await a.getByText("Profile saved").waitFor();
+  await a.goto(`${base}/settings`);
+  const dot = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  await a.getByLabel("Profile photo file").setInputFiles({ name: "me.png", mimeType: "image/png", buffer: dot }); await a.getByText("Photo updated").waitFor();
+  await a.waitForFunction(() => [...document.querySelectorAll('main img[alt="Maya"]')].some((i) => i.naturalWidth > 0));
+  await a.getByLabel("Bio").fill("bio " + run); await a.getByRole("button", { name: "Save profile" }).click(); await a.getByText("Profile saved").waitFor();
   await a.getByText("Not set up on this server").waitFor(); await shot(a, "08-settings");
   await a.goto(`${base}/profile`); await a.getByText("bio " + run).waitFor(); await shot(a, "09-profile");
 });
@@ -247,6 +251,9 @@ await step("mobile layouts have no sideways scroll", async () => {
 await step("sign out and back in", async () => {
   await a.setViewportSize({ width: 1440, height: 900 }); await a.goto(`${base}/home`); await a.getByRole("button", { name: "Sign out" }).click(); await a.waitForURL(base + "/");
   await a.goto(`${base}/login`); await a.getByLabel("Email").fill(`maya${run}@example.test`); await a.getByLabel("Password", { exact: true }).fill("password123"); await a.getByRole("button", { name: "Log in" }).click(); await a.waitForURL(/home/);
+});
+await step("the content security policy blocked nothing the app needs", async () => {
+  const blocked = errors.filter((e) => /Content Security Policy|violates/i.test(e)); if (blocked.length) throw new Error(blocked.join(" | "));
 });
 console.log(`\n${failures.length} failed step(s)`);
 console.log("console errors:", [...new Set(errors)].slice(0, 25));
