@@ -14,7 +14,7 @@ npm run dev          # http://localhost:3000
 With no environment variables VYBE runs in **demo mode**, clearly labelled in the app:
 
 - Data lives in your browser (`localStorage`). Sample people, rooms and posts are included.
-- Music is a fictional catalogue of 72 songs whose audio is generated in the browser.
+- Audius songs are real and need no key. YouTube needs a free key (below). A fictional catalogue of 72 songs, generated in the browser, works offline.
 - Open a second tab and sign up as someone else to see rooms, chat and messages update live.
 - Demo mode is for trying the product. It is not secure storage and it can't send email.
 
@@ -49,12 +49,39 @@ See [.env.example](.env.example).
 | Variable | Where it's used | Needed for |
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | browser and server | real accounts and data |
-| `SUPABASE_SECRET_KEY` | server only | saving Apple Music song details |
+| `YOUTUBE_API_KEY` | server only | searching and playing YouTube |
+| `NEXT_PUBLIC_AUDIUS_API_KEY` | browser and server | optional Audius key |
+| `NEXT_PUBLIC_CONTACT_EMAIL` | browser and server | contact shown on Terms and Privacy |
+| `SUPABASE_SECRET_KEY` | server only | saving YouTube, Audius and Apple Music song details |
 | `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | server only | Apple Music |
 | `APPLE_TOKEN_ORIGINS` | server only | limiting which sites can use the developer token |
 | `ANTHROPIC_API_KEY`, `VYBE_AI_MODEL` | server only | "Ask for a mood" and AI-written Music DNA |
 
 `NEXT_PUBLIC_*` values are built into the browser bundle, so rebuild after changing them.
+
+## Free music: Audius and YouTube
+
+**Audius** (full songs, mostly by independent artists) works with no setup. A free key from [api.audius.co/plans](https://api.audius.co/plans) is optional.
+
+**YouTube** (well-known songs) needs a free API key. No card or billing account is required:
+
+1. Create a project in the [Google Cloud Console](https://console.cloud.google.com/projectcreate).
+2. Enable [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com).
+3. Under [Credentials](https://console.cloud.google.com/apis/credentials), create an API key. Restrict it to YouTube Data API v3. Don't restrict it by website: only the server uses it.
+4. Put `YOUTUBE_API_KEY=your-key` in `.env.local` (copy `.env.example`) and restart. On Vercel, add it as an environment variable.
+
+The free quota is [about 100 searches a day for the whole app](https://developers.google.com/youtube/v3/determine_quota_cost), so VYBE searches YouTube only when someone presses Enter or the button, remembers results for a few hours, and limits each person. Pasting a video link doesn't use a search.
+
+YouTube's [developer policies](https://developers.google.com/youtube/terms/developer-policies) shape how it works here. Keep these when you change the app:
+
+- The video plays in YouTube's own player, on screen, at least 200×200, with nothing on top (`src/components/youtube-dock.tsx`).
+- It pauses while the tab is hidden. There is no background playback.
+- YouTube results are listed on their own and labelled. Nothing else is mixed in.
+- Stored titles and thumbnails are fetched again after 30 days.
+- "Made for Kids" videos are left out, because VYBE records what people play.
+- The Terms and Privacy pages carry the required YouTube and Google links.
+
+Before a public launch, add YouTube's official logo from its [branding guidelines](https://developers.google.com/youtube/terms/branding-guidelines) (VYBE uses a text label), and set `NEXT_PUBLIC_CONTACT_EMAIL`.
 
 ## Apple Music setup
 
@@ -65,14 +92,14 @@ See [.env.example](.env.example).
 
 **Not yet verified:** the Apple integration is written against MusicKit JS v3 but has never run against Apple's servers, because no developer key was available. Token signing is checked; sign-in, search, library, recommendations, playback and playlist export are not. Test them first once you have a key.
 
-## Shared listening and Apple's rules
+## Shared listening
 
-Read the current [Apple Developer Program License Agreement](https://developer.apple.com/support/terms/) (MusicKit section) before launching. The design assumes a careful reading:
+For Apple Music, read the current [Apple Developer Program License Agreement](https://developer.apple.com/support/terms/) (MusicKit section) before launching. The design assumes a careful reading:
 
 - MusicKit JS is loaded from Apple's CDN. VYBE never downloads, proxies, stores or relays audio.
 - Each listener plays on their own subscription and presses play themselves.
+- **YouTube, Audius and demo songs follow the room clock**, each listener from their own player. I found nothing in YouTube's developer policies or Audius's API documentation that forbids this, but neither grants it in so many words. To make those sources wait for each person's tap too, change `canSync` in `src/lib/player.ts`.
 - **Apple songs are not time-synchronised between people.** The agreement says MusicKit content can't be synchronised with other content and Apple has not said that aligning separate listeners is allowed (a [developer asked](https://developer.apple.com/forums/thread/838157) and had no reply when this was built). Rooms share what's on and the queue. Ask Apple in writing before changing `canSync` in `src/lib/player.ts`.
-- Only VYBE's own generated demo audio follows the room clock.
 - Share cards use VYBE's own generated art, not Apple artwork.
 - The agreement also restricts charging for, or indirectly monetising, access to Apple Music (including through ads or data collection). Get advice before adding any revenue model.
 - The Music User Token stays in the browser with MusicKit and is never sent to VYBE's database.
@@ -83,8 +110,8 @@ Read the current [Apple Developer Program License Agreement](https://developer.a
 UI (Next.js App Router, React, Tailwind, Radix, Framer Motion)
   └─ domain hooks (src/lib/data.ts, src/lib/intel)
        ├─ Db interface (src/lib/db)         → Supabase  |  in-browser demo
-       └─ Catalog/Engine (src/lib/music)    → MusicKit  |  demo catalogue + synth
-Next.js route handlers: Apple developer token, song caching, AI guide, auth callback
+       └─ Catalog/Engine (src/lib/music)    → YouTube player  |  Audius  |  MusicKit  |  demo synth
+Next.js route handlers: YouTube search, Apple developer token, song caching, AI guide, auth callback
 Supabase: Postgres + Row Level Security, Auth, Realtime, Storage
 ```
 

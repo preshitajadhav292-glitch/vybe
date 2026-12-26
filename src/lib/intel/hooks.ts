@@ -2,7 +2,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useMe } from "@/components/providers";
+import { listSongs, useSongs } from "@/lib/data";
 import { db } from "@/lib/db";
+import { audiusTrending } from "@/lib/music/audius";
 import { demoSongs } from "@/lib/music/catalog";
 import { groupBy } from "@/lib/utils";
 import { buildTaste } from "./taste";
@@ -18,8 +20,8 @@ export function useMyListening() {
       d.list("saved_songs", { eq: { user_id: me.id } }),
       d.list("recommendations", { eq: { user_id: me.id } }),
     ]);
-    const referenced = [...new Set([...plays, ...saved, ...feedback].map((r) => r.song_id))].filter((id) => id.startsWith("apple:"));
-    const songs = demoSongs.concat(await d.list("songs", { in: { id: referenced } }));
+    const referenced = [...new Set([...plays, ...saved, ...feedback].map((r) => r.song_id))].filter((id) => !id.startsWith("demo:"));
+    const songs = demoSongs.concat(await listSongs(referenced));
     const liked = feedback.filter((f) => f.feedback === "like").map((f) => f.song_id), disliked = feedback.filter((f) => f.feedback === "dislike").map((f) => f.song_id);
     const taste = buildTaste({ plays, saved: saved.map((s) => s.song_id), liked, disliked, songs, genres: me.prefs.favourite_genres, artists: me.prefs.favourite_artists });
     return { plays, saved, feedback, songs, liked, disliked, taste };
@@ -45,10 +47,15 @@ export function useCircle() {
 }
 export function useRecommendations() {
   const mine = useMyListening(), people = useCircle();
+  // Songs friends have played or saved, and what's trending on Audius, so suggestions aren't limited to what you've already met.
+  const theirs = [...new Set((people ?? []).flatMap((p) => [...p.plays.map((x) => x.song_id), ...p.saved]))].filter((id) => !id.startsWith("demo:")).sort().slice(0, 200);
+  const shared = useSongs(theirs);
+  const trending = useQuery({ queryKey: ["audius-trending", "all"], staleTime: 600_000, queryFn: () => audiusTrending() }).data;
   return useMemo(() => {
     if (!mine || !people) return null;
     const heard = new Map<string, number>(); mine.plays.forEach((p) => heard.set(p.song_id, (heard.get(p.song_id) ?? 0) + 1));
-    return { categories: recommend({ catalogue: mine.songs, taste: mine.taste, heard, saved: new Set(mine.saved.map((s) => s.song_id)), liked: new Set(mine.liked), disliked: new Set(mine.disliked), people }),
+    const catalogue = [...new Map([...(trending ?? []), ...shared.values(), ...mine.songs].map((s) => [s.id, s])).values()];
+    return { categories: recommend({ catalogue, taste: mine.taste, heard, saved: new Set(mine.saved.map((s) => s.song_id)), liked: new Set(mine.liked), disliked: new Set(mine.disliked), people }),
       feedback: new Map(mine.feedback.map((f) => [f.song_id, f.feedback])) };
-  }, [mine, people]);
+  }, [mine, people, shared, trending]);
 }

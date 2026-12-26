@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Artwork, Avatar, Bars } from "@/components/art";
+import { Artwork, Avatar, Bars, SourceTag } from "@/components/art";
 import { Chat, EMOJI, useTyping, useTypingPing } from "@/components/chat";
 import { SongPicker } from "@/components/feed";
 import { useMe } from "@/components/providers";
@@ -202,7 +202,7 @@ function RoomView() {
             <motion.div key={current.id} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} className="relative mx-auto mt-6 w-full max-w-[min(22rem,42dvh)]">
               <Artwork song={current} className="aspect-square w-full rounded-[2rem] shadow-2xl" />
             </motion.div>
-            <div className="mt-5 flex items-center justify-center gap-2"><div className="min-w-0"><p className="display truncate text-2xl font-bold sm:text-3xl">{current.title}</p><p className="truncate text-paper/70">{current.artist_name}</p></div><SongMenu song={current} /></div>
+            <div className="mt-5 flex items-center justify-center gap-2"><div className="min-w-0"><p className="display truncate text-2xl font-bold sm:text-3xl">{current.title}</p><p className="truncate text-paper/70">{current.provider !== "demo" && <SourceTag provider={current.provider} className="mr-1.5" />}{current.artist_name}</p></div><SongMenu song={current} /></div>
             <Visualizer hue={hue} className="mx-auto mt-3 h-10 w-full max-w-md" />
             <Clock room={room} song={current} />
             <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
@@ -214,7 +214,9 @@ function RoomView() {
                 <Button variant="soft" size="lg" aria-label="Skip for everyone" onClick={() => control.mutate({ action: "skip" })}><SkipForward className="size-5 fill-current" /></Button>
               </>}
             </div>
-            <p className="mx-auto mt-3 max-w-md text-xs text-paper/60">{canSync(current) ? "Demo audio follows the room's clock, so everyone who tunes in hears the same moment." : "You play Apple Music on your own subscription, started by you. VYBE shares what's on but doesn't sync Apple audio between people."}</p>
+            <p className="mx-auto mt-3 max-w-md text-xs text-paper/60">{current.provider === "apple" ? "You play Apple Music on your own subscription, started by you. VYBE shares what's on but doesn't sync Apple audio between people."
+              : current.provider === "youtube" ? "Everyone plays the video in their own YouTube player, following the room's clock. Ads can put someone a little behind, and it pauses while this tab is hidden."
+              : "Everyone who tunes in follows the room's clock, so you hear the same moment."}</p>
           </>
         ) : <Empty title="The queue is empty" action={<Button onClick={() => setAdding(true)}>Add a song</Button>}>Pick something to get the room going.</Empty>}
         <div className="mt-5 flex justify-center gap-1">{EMOJI.map((e) => <button key={e} aria-label={`Send ${e} to the room`} onClick={() => react(e)} className="size-11 rounded-full bg-white/10 text-xl transition hover:-translate-y-1 hover:bg-white/20 active:scale-125">{e}</button>)}</div>
@@ -222,7 +224,7 @@ function RoomView() {
       </section>
 
       {/* Right: chat and the queue */}
-      <aside className="order-3 flex h-[34rem] min-w-0 flex-col rounded-3xl bg-coal p-4 lg:order-2 lg:h-[calc(100dvh-13rem)] lg:min-h-[30rem]">
+      <aside className="order-3 flex h-[34rem] min-w-0 flex-col rounded-3xl bg-coal p-4 lg:order-2 lg:h-[calc(100dvh-13rem-var(--dock-h,0px))] lg:min-h-[20rem]">
         <div className="mb-3 flex gap-2">
           <Chip selected={panel === "chat"} onClick={() => setPanel("chat")}>Chat</Chip>
           <Chip selected={panel === "queue"} onClick={() => setPanel("queue")}>Queue{upNext.length + suggestions.length ? ` ${upNext.length + suggestions.length}` : ""}</Chip>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Artwork, Avatar, Bars } from "@/components/art";
 import { Feed } from "@/components/feed";
+import { AudiusTrending } from "@/components/music-search";
 import { useMe } from "@/components/providers";
 import { Recommendations } from "@/components/recommendations";
 import { CreateRoom, RoomTile } from "@/components/rooms";
@@ -75,6 +76,7 @@ export default function Home() {
           : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{rooms.slice(0, 3).map((c) => <RoomTile key={c.room.id} card={c} />)}</div>}
       </Section>
       <Recommendations only={["made", "friends"]} />
+      <AudiusTrending />
       <div className="mt-12 grid gap-10 xl:grid-cols-[minmax(0,1fr)_18rem]">
         <div><h2 className="mb-4 text-2xl font-bold">Your feed</h2><Feed /></div>
         <aside className="xl:sticky xl:top-6 xl:self-start"><Friends /></aside>

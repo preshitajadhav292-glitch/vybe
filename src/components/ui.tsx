@@ -64,10 +64,10 @@ export function Modal({ open, onClose, title, description, children, wide }: { o
         {open && (
           <Dialog.Portal forceMount>
             <Dialog.Overlay asChild forceMount><motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm" /></Dialog.Overlay>
-            <div className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
+            <div className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center pb-[var(--dock-h,0px)] sm:items-center sm:px-4 sm:pt-4 sm:pb-[calc(var(--dock-h,0px)+1rem)]">
               <Dialog.Content asChild forceMount {...(description ? {} : { "aria-describedby": undefined })}>
-                <motion.div initial={{ opacity: 0, y: 30, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 30 }} transition={{ type: "spring", damping: 28, stiffness: 340 }}
-                  className={cn("pointer-events-auto max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl border border-line bg-coal p-5 shadow-2xl sm:rounded-3xl sm:p-6", wide ? "sm:max-w-3xl" : "sm:max-w-md")}>
+                <motion.div data-modal="" initial={{ opacity: 0, y: 30, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 30 }} transition={{ type: "spring", damping: 28, stiffness: 340 }}
+                  className={cn("pointer-events-auto max-h-[calc(92dvh-var(--dock-h,0px))] w-full overflow-y-auto rounded-t-3xl border border-line bg-coal p-5 shadow-2xl sm:rounded-3xl sm:p-6", wide ? "sm:max-w-3xl" : "sm:max-w-md")}>
                   <div className="mb-4 flex items-start justify-between gap-3">
                     <div><Dialog.Title className="display text-xl font-bold">{title}</Dialog.Title>{description && <Dialog.Description className="mt-1 text-sm text-fog">{description}</Dialog.Description>}</div>
                     <Dialog.Close asChild><button aria-label="Close" className="grid size-8 place-items-center rounded-full bg-raise text-fog hover:text-paper"><X className="size-4" /></button></Dialog.Close>
@@ -83,12 +83,19 @@ export function Modal({ open, onClose, title, description, children, wide }: { o
   );
 }
 export type MenuItem = { label: string; icon?: React.ReactNode; onSelect: () => void; danger?: boolean } | null | false;
+/** How far the video player reaches up from the bottom of the screen, so menus don't open on top of it. */
+function videoSpace() {
+  if (typeof document === "undefined") return 0;
+  const read = (name: string) => parseInt(document.documentElement.style.getPropertyValue(name)) || 0;
+  const video = read("--dock-h");
+  return video && video + read("--bar-h");
+}
 export function Menu({ trigger, items }: { trigger: React.ReactNode; items: MenuItem[] }) {
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" sideOffset={6} className="z-[70] max-h-80 min-w-48 overflow-y-auto rounded-2xl border border-line bg-raise p-1.5 shadow-2xl">
+        <DropdownMenu.Content align="end" sideOffset={6} collisionPadding={{ top: 8, bottom: videoSpace() + 8 }} className="z-[70] max-h-80 min-w-48 overflow-y-auto rounded-2xl border border-line bg-raise p-1.5 shadow-2xl">
           {items.filter((i) => !!i).map((i) => (
             <DropdownMenu.Item key={i.label} onSelect={i.onSelect} className={cn("flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-sm outline-none data-[highlighted]:bg-line [&_svg]:size-4", i.danger && "text-rose")}>{i.icon}{i.label}</DropdownMenu.Item>
           ))}

@@ -21,6 +21,14 @@ export function Cover({ seed, hue, className, title }: { seed: string; hue?: num
     </svg>
   );
 }
+const SOURCES: Record<Song["provider"], [string, string]> = {
+  youtube: ["YouTube", "bg-rose/20 text-rose"], audius: ["Audius", "bg-vio/25 text-vio-soft"], apple: ["Apple Music", "bg-raise text-paper"], demo: ["Demo", "bg-raise text-fog"],
+};
+/** Says where a song comes from. */
+export function SourceTag({ provider, className }: { provider: Song["provider"]; className?: string }) {
+  const [label, colour] = SOURCES[provider];
+  return <span className={cn("inline-block shrink-0 rounded-md px-1.5 py-px align-middle text-[10px] leading-4 font-bold", colour, className)}>{label}</span>;
+}
 export function Artwork({ song, className }: { song: Pick<Song, "artwork_url" | "album_id" | "id" | "genres" | "title" | "artist_name">; className?: string }) {
   const label = `${song.title} by ${song.artist_name}`;
   return song.artwork_url

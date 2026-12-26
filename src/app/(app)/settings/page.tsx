@@ -3,10 +3,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AudioLines, Camera } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { Avatar } from "@/components/art";
+import { Avatar, SourceTag } from "@/components/art";
 import { useMe } from "@/components/providers";
 import { Badge, Button, Chip, Field, Input, Loading, Modal, Section, Textarea, Toggle } from "@/components/ui";
-import { byId, useAction, useApple } from "@/lib/data";
+import { byId, useAction, useApple, useYouTube } from "@/lib/data";
 import { db } from "@/lib/db";
 import { appleConnect, appleDisconnect } from "@/lib/music/apple";
 import { GENRES } from "@/lib/music/genres";
@@ -20,6 +20,28 @@ async function squareWebp(file: File) {
   c.width = c.height = 320;
   c.getContext("2d")!.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 320, 320);
   return new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("Couldn't process that image."))), "image/webp", 0.85));
+}
+
+function FreeSources() {
+  const youtube = useYouTube();
+  return (
+    <div className="space-y-4 rounded-3xl bg-coal p-5">
+      <div className="flex flex-wrap items-center gap-3"><SourceTag provider="audius" /><p className="min-w-0 flex-1 text-sm text-fog">Full songs by independent artists. Free, nothing to set up.</p><Badge className="text-mint">Ready</Badge></div>
+      <div className="flex flex-wrap items-center gap-3"><SourceTag provider="youtube" /><p className="min-w-0 flex-1 text-sm text-fog">Well-known songs in YouTube&apos;s own player. The video stays on screen, and it pauses when this tab is hidden.</p>
+        <Badge className={youtube ? "text-mint" : "text-amber-300"}>{youtube === undefined ? "Checking…" : youtube ? "Ready" : "Needs a free key"}</Badge></div>
+      {youtube === false && (
+        <div className="rounded-2xl bg-slab p-4 text-sm text-fog">
+          <p className="font-semibold text-paper">Get a free key (no card needed)</p>
+          <ol className="mt-2 list-decimal space-y-1 pl-5">
+            <li>Open the <a className="text-vio-soft underline" href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud Console</a> and create a project.</li>
+            <li>Switch on the <a className="text-vio-soft underline" href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a>.</li>
+            <li>Under <a className="text-vio-soft underline" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a>, create an API key and restrict it to that API.</li>
+            <li>Put <code>YOUTUBE_API_KEY=your-key</code> in the server&apos;s <code>.env.local</code> file and restart VYBE.</li>
+          </ol>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function AppleCard() {
@@ -40,7 +62,7 @@ function AppleCard() {
         {apple?.authorized ? <><Badge className={apple.canPlay ? "text-mint" : "text-amber-300"}>{apple.canPlay ? "Ready to play" : "No subscription found"}</Badge><Button variant="soft" onClick={() => disconnect.mutate(undefined)} loading={disconnect.isPending}>Disconnect</Button></>
           : <Button onClick={() => connect.mutate(undefined)} loading={connect.isPending} disabled={!apple?.configured}>Connect</Button>}
       </div>
-      {apple?.problem && <p role="status" className="mt-3 rounded-2xl bg-slab p-3 text-sm text-fog">{apple.problem} {!apple.configured && "Until then VYBE uses its labelled demo catalogue. Setup steps are in the README."}</p>}
+      {apple?.problem && <p role="status" className="mt-3 rounded-2xl bg-slab p-3 text-sm text-fog">{apple.problem} {!apple.configured && "Apple Music is optional and needs a paid developer membership. Setup steps are in the README."}</p>}
       <p className="mt-3 text-xs leading-relaxed text-fog">Sign-in happens on Apple&apos;s own screen. VYBE never sees your password, and your Apple Music token stays in this browser.</p>
     </div>
   );
@@ -84,7 +106,7 @@ export default function Settings() {
   return (
     <div className="mx-auto max-w-2xl">
       <h1 className="text-3xl font-extrabold sm:text-5xl">Settings</h1>
-      <Section title="Music account" className="mt-8"><AppleCard /></Section>
+      <Section title="Music sources" className="mt-8"><div className="space-y-3"><FreeSources /><AppleCard /></div></Section>
       <Section title="Profile">
         <div className="flex items-center gap-4">
           <Avatar profile={me} size={80} />

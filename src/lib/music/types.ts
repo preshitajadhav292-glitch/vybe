@@ -10,8 +10,12 @@ export interface Engine {
   position(): number;
   setVolume(v: number): void;
   stop(): void;
-  /** 0..1 loudness for visualisers, or null when the provider gives no access to the signal (Apple Music). */
+  /** 0..1 loudness for visualisers, or null when the provider gives no access to the signal. */
   level(): number | null;
+  /** For players with their own controls (YouTube): what the player is really doing, or null while that isn't known yet. */
+  playing?(): boolean | null;
+  /** A problem the player reported after loading, in words a listener can act on. */
+  fault?(): string | null;
 }
 export interface Catalog {
   search(term: string): Promise<SearchResults>;

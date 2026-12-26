@@ -7,13 +7,14 @@ import { AlbumCard } from "@/components/cards";
 import { SongRow, Rail } from "@/components/songs";
 import { Button, Empty, LinkButton, Loading, Section } from "@/components/ui";
 import { appleCatalog } from "@/lib/music/apple";
+import { audiusCatalog } from "@/lib/music/audius";
 import { demoCatalog } from "@/lib/music/demo-catalog";
 import { genreName } from "@/lib/music/genres";
 import { usePlayer } from "@/lib/player";
 
 export default function ArtistPage() {
   const id = decodeURIComponent(useParams<{ id: string }>().id), play = usePlayer((s) => s.play);
-  const { data, isLoading } = useQuery({ queryKey: ["artist", id], queryFn: () => (id.startsWith("apple:") ? appleCatalog : demoCatalog).artist(id) });
+  const { data, isLoading } = useQuery({ queryKey: ["artist", id], queryFn: () => (id.startsWith("apple:") ? appleCatalog : id.startsWith("audius:") ? audiusCatalog : demoCatalog).artist(id) });
   if (isLoading) return <Loading rows={6} />;
   if (!data) return <Empty title="Artist not found" action={<LinkButton href="/discover">Back to Discover</LinkButton>} />;
   return (
@@ -26,7 +27,7 @@ export default function ArtistPage() {
           <Button size="lg" className="mt-4" onClick={() => data.songs[0] && play(data.songs[0], data.songs)}><Play className="size-5 fill-current" />Play</Button></div>
       </header>
       <Section title="Songs">{data.songs.map((s, i) => <SongRow key={s.id} song={s} queue={data.songs} index={i} />)}</Section>
-      <Section title="Albums"><Rail>{data.albums.map((a) => <AlbumCard key={a.id} album={a} />)}</Rail></Section>
+      {!!data.albums.length && <Section title="Albums"><Rail>{data.albums.map((a) => <AlbumCard key={a.id} album={a} />)}</Rail></Section>}
     </>
   );
 }

@@ -6,11 +6,12 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { db } from "@/lib/db";
-import { useLive } from "@/lib/data";
+import { ensureSongs, useLive } from "@/lib/data";
 import { playerHooks, usePlayer } from "@/lib/player";
-import { cn } from "@/lib/utils";
+import { cn, cssHeight } from "@/lib/utils";
 import { Avatar, Bars } from "./art";
 import { PlayerBar } from "./player-bar";
+import { YouTubeDock } from "./youtube-dock";
 import { MeContext, useSession, type Me } from "./providers";
 import { Button, Modal, Skeleton, Empty } from "./ui";
 
@@ -23,6 +24,8 @@ const NAV = [
 export const Logo = ({ className }: { className?: string }) => (
   <span className={cn("display inline-flex items-center gap-2 text-2xl font-black", className)}><AudioLines className="size-6 text-vio" />VYBE</span>
 );
+
+const barHeight = cssHeight("--bar-h");
 
 /** Unread counts for the navigation, refreshed by the personal realtime channel. */
 function useBadges(userId: string) {
@@ -62,12 +65,11 @@ function useListeningRecorder(me: Me) {
   useEffect(() => {
     playerHooks.started = (song, roomId) => {
       if (!me.show_listening) return;
-      void db().list("songs", { eq: { id: song.id } }).then(([known]) => known && db().upsert("now_playing", { user_id: me.id, song_id: song.id, room_id: roomId, updated_at: new Date().toISOString() }, ["user_id"])).catch(() => {});
+      void ensureSongs([song]).then(() => db().upsert("now_playing", { user_id: me.id, song_id: song.id, room_id: roomId, updated_at: new Date().toISOString() }, ["user_id"])).catch(() => {});
     };
     playerHooks.finished = ({ song, listenedMs, roomId }) => {
       void (async () => {
-        const [known] = await db().list("songs", { eq: { id: song.id } });
-        if (!known) await (await import("@/lib/data")).ensureSongs([song]);
+        await ensureSongs([song]);
         await db().insert("listening_history", { user_id: me.id, song_id: song.id, room_id: roomId, listened_ms: listenedMs });
         void qc.invalidateQueries({ queryKey: ["history"] });
       })().catch(() => {});
@@ -80,7 +82,7 @@ function Frame({ me, children }: { me: Me; children: React.ReactNode }) {
   const path = usePathname(), badges = useBadges(me.id);
   const [more, setMore] = useState(false);
   useListeningRecorder(me);
-  useLive(`user:${me.id}`, (t) => (t === "notifications" ? [["notifications"]] : [["conversations"], ["messages"]]));
+  useLive(`user:${me.id}`, (t) => (t === "notifications" ? [["notifications"]] : [["conversations"], ["messages"]]), { catchUp: ["notifications", "conversations"] });
   const signOut = async () => {
     const { song, room } = usePlayer.getState();
     if (room) await db().rpc("leave_room", { p_room: room.id }).catch(() => {});
@@ -89,7 +91,7 @@ function Frame({ me, children }: { me: Me; children: React.ReactNode }) {
   };
   const account = (
     <div className="mt-auto space-y-3">
-      {db().mode === "demo" && <Link href="/settings" className="block rounded-2xl border border-line p-3 text-xs leading-relaxed text-fog hover:border-vio"><b className="text-paper">Demo mode.</b> Sample people, fictional music, saved only in this browser.</Link>}
+      {db().mode === "demo" && <Link href="/settings" className="block rounded-2xl border border-line p-3 text-xs leading-relaxed text-fog hover:border-vio"><b className="text-paper">Demo mode.</b> Sample people and songs, saved only in this browser.</Link>}
       <div className="flex items-center gap-2">
         <Link href="/profile" className="flex min-w-0 flex-1 items-center gap-2.5 rounded-2xl p-1.5 hover:bg-slab"><Avatar profile={me} size={36} /><span className="min-w-0"><span className="block truncate text-sm font-semibold">{me.display_name}</span><span className="block truncate text-xs text-fog">@{me.username}</span></span></Link>
         <Button variant="ghost" size="sm" aria-label="Sign out" onClick={signOut}><LogOut className="size-4" /></Button>
@@ -107,8 +109,9 @@ function Frame({ me, children }: { me: Me; children: React.ReactNode }) {
         <Link href="/profile" aria-label="Your profile"><Avatar profile={me} size={32} /></Link>
       </header>
       <motion.main id="main" key={path.split("/")[1]} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28 }}
-        className="mx-auto w-full max-w-[1320px] px-4 pt-6 pb-56 sm:px-8 lg:pb-40">{children}</motion.main>
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40">
+        className="mx-auto w-full max-w-[1320px] px-4 pt-6 pb-[calc(14rem+var(--dock-h,0px))] sm:px-8 lg:pb-[calc(10rem+var(--dock-h,0px))]">{children}</motion.main>
+      <YouTubeDock />
+      <div ref={barHeight} className="pointer-events-none fixed inset-x-0 bottom-0 z-40">
         <PlayerBar />
         <nav aria-label="Mobile" className="pointer-events-auto grid grid-cols-5 border-t border-line bg-ink pb-[env(safe-area-inset-bottom)] lg:hidden">
           {[NAV[0], NAV[1], NAV[2], NAV[6]].map(({ href, label, icon: Icon }) => (

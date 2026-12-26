@@ -5,11 +5,12 @@ import { Ellipsis, Flag, Heart, MessageSquare, Plus, Radio, Share2, Trash2 } fro
 import Link from "next/link";
 import { useState } from "react";
 import { db } from "@/lib/db";
-import { byId, ensureSongs, useAction, useCatalog, useProfiles, useSongs } from "@/lib/data";
+import { byId, ensureSongs, useAction, useCatalog, useDebounced, useProfiles, useSongs } from "@/lib/data";
 import { usePlayer } from "@/lib/player";
 import type { Post, PostKind, Song } from "@/lib/types";
 import { ago, cn, plural } from "@/lib/utils";
 import { Artwork, Avatar, Cover } from "./art";
+import { AudiusResults, YouTubeResults } from "./music-search";
 import { useMe } from "./providers";
 import { ShareDialog } from "./share";
 import { SongRow } from "./songs";
@@ -19,21 +20,28 @@ const KINDS: Record<PostKind, string> = { listening: "is listening to", favourit
 const REACTIONS = ["♥", "🔥", "🥹", "💃"];
 
 export function SongPicker({ onPick, label = "Search for a song" }: { onPick: (s: Song) => void; label?: string }) {
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(""), [submitted, setSubmitted] = useState("");
+  const term = useDebounced(q.trim(), 300);
   const { catalog, source } = useCatalog();
-  const { data, isFetching } = useQuery({ queryKey: ["search", source, q], enabled: q.trim().length > 1, queryFn: () => catalog.search(q) });
+  const { data } = useQuery({ queryKey: ["search", source, term], enabled: term.length > 1, queryFn: () => catalog.search(term) });
+  const rows = (songs: Song[]) => songs.slice(0, 6).map((s) => (
+    <button key={s.id} type="button" onClick={() => { onPick(s); setQ(""); }} className="flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-raise">
+      <Artwork song={s} className="size-10 rounded-lg" /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{s.title}</span><span className="block truncate text-xs text-fog">{s.artist_name}</span></span><Plus className="size-4 text-fog" />
+    </button>
+  ));
+  const heading = (text: string) => <h4 className="mt-3 px-2 text-xs font-bold text-fog">{text}</h4>;
   return (
     <div>
-      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={label} aria-label={label} />
-      <div className="mt-2 max-h-64 overflow-y-auto">
-        {isFetching && !data && <Loading rows={2} />}
-        {data?.songs.slice(0, 8).map((s) => (
-          <button key={s.id} type="button" onClick={() => { onPick(s); setQ(""); }} className="flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-raise">
-            <Artwork song={s} className="size-10 rounded-lg" /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{s.title}</span><span className="block truncate text-xs text-fog">{s.artist_name}</span></span><Plus className="size-4 text-fog" />
-          </button>
-        ))}
-        {q.trim().length > 1 && data && !data.songs.length && <p className="p-3 text-sm text-fog">No songs match “{q}”.</p>}
-      </div>
+      {/* Not a form: the picker sits inside other forms. */}
+      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={label} aria-label={label}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setSubmitted(q.trim()); } }} />
+      {term.length > 1 && q.trim().length > 1 && (
+        <div className="mt-2 max-h-72 overflow-y-auto">
+          {heading("YouTube")}<YouTubeResults term={term} submitted={submitted}>{rows}</YouTubeResults>
+          {heading("Audius")}<AudiusResults term={term}>{(songs) => rows(songs)}</AudiusResults>
+          {!!data?.songs.length && <>{heading(source === "apple" ? "Apple Music" : "VYBE demo songs")}{rows(data.songs)}</>}
+        </div>
+      )}
     </div>
   );
 }

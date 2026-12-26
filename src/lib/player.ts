@@ -4,14 +4,17 @@ import type { Room, Song } from "@/lib/types";
 import type { Engine } from "@/lib/music/types";
 import { createSynth } from "@/lib/music/synth";
 import { createAppleEngine } from "@/lib/music/apple";
+import { createAudiusEngine } from "@/lib/music/audius-engine";
+import { createYouTubeEngine } from "@/lib/music/youtube";
 import { clamp, errorText } from "@/lib/utils";
 
 /**
- * Listen-along policy. VYBE's own demo audio follows the room's clock. Apple Music does not: Apple's licence forbids
- * synchronising MusicKit Content with other content and requires user-initiated playback, and Apple hasn't said that
- * time-aligning separate listeners is allowed. So for Apple songs, rooms share what's on, and each person presses play.
+ * Listen-along policy. Demo, Audius and YouTube songs follow the room's clock: each listener's own browser plays from its
+ * own source and seeks to the room's position, and neither Audius nor YouTube's developer policies forbid that (neither
+ * grants it in so many words). Apple Music does not follow the clock: Apple's licence forbids synchronising MusicKit
+ * Content with other content and requires user-initiated playback, so for Apple songs each person presses play.
  */
-export const canSync = (s: Song | null) => s?.provider === "demo";
+export const canSync = (s: Song | null) => !!s && s.provider !== "apple";
 export const roomPosition = (r: Pick<Room, "is_playing" | "started_at" | "paused_ms">, now = Date.now()) =>
   r.is_playing && r.started_at ? Math.max(0, now - Date.parse(r.started_at)) : r.paused_ms;
 
@@ -22,14 +25,21 @@ type State = {
   position: number; room: RoomLink | null; queueOpen: boolean;
   play(song: Song, queue?: Song[]): Promise<void>;
   toggle(): Promise<void>; next(): Promise<void>; previous(): Promise<void>; seek(ms: number): Promise<void>;
-  setVolume(v: number): void; toggleMute(): void; enqueue(song: Song): void; removeFromQueue(i: number): void;
+  setVolume(v: number): void; toggleMute(): void; enqueue(song: Song): void; removeFromQueue(i: number): void; dismiss(): void;
   tuneIn(link: RoomLink): Promise<void>; followRoom(link: RoomLink): Promise<void>; leaveRoom(): void; reset(): void; setQueueOpen(o: boolean): void;
 };
 
 export const playerHooks: { started?: (song: Song, roomId: string | null) => void; finished?: (l: Omit<Listening, "userId">) => void } = {};
 const engines: Partial<Record<Song["provider"], Engine>> = {};
-const engineFor = (p: Song["provider"]) => (engines[p] ??= p === "apple" ? createAppleEngine() : createSynth());
+const FACTORY: Record<Song["provider"], () => Engine> = { demo: createSynth, apple: createAppleEngine, audius: createAudiusEngine, youtube: createYouTubeEngine };
+const engineFor = (p: Song["provider"]) => (engines[p] ??= FACTORY[p]());
 let active: Engine | null = null, current: Song | null = null, listened = 0, lastPos = 0, ticker = 0, generation = 0, playedRoom: string | null = null;
+// YouTube may only play while it's on screen, so it waits out a hidden tab and carries on afterwards.
+let resumeWhenSeen: string | null = null;
+const offScreen = (song: Song) => {
+  if (song.provider !== "youtube" || typeof document === "undefined" || !document.hidden) return false;
+  resumeWhenSeen = song.id; return true;
+};
 
 export const usePlayer = create<State>()((set, get) => {
   const report = () => {
@@ -37,7 +47,13 @@ export const usePlayer = create<State>()((set, get) => {
     listened = 0;
   };
   const tick = () => {
-    if (!active || !get().playing) return;
+    if (!active || get().loading) return;
+    const fault = active.fault?.() ?? null;
+    if (fault && fault !== get().error) set({ error: fault, playing: false });
+    const on = active.playing?.() ?? null;
+    if (on && current && offScreen(current)) { active.pause(); set({ playing: false }); return; }
+    if (on !== null && on !== get().playing) set(on ? { playing: true, error: null } : { playing: false });
+    if (!get().playing) return;
     const p = active.position(); if (p > lastPos && p - lastPos < 2000) listened += p - lastPos;
     lastPos = p; set({ position: p });
   };
@@ -52,6 +68,7 @@ export const usePlayer = create<State>()((set, get) => {
       engine.setVolume(get().muted ? 0 : get().volume);
       await engine.load(song, at, () => { if (gen !== generation) return; report(); set({ playing: false, position: song.duration_ms }); if (!get().room) void get().next(); });
       if (gen !== generation) return;
+      if (offScreen(song)) { engine.pause(); set({ loading: false }); return; }
       await engine.play();
       if (gen !== generation) return;
       set({ playing: true, loading: false }); playerHooks.started?.(song, playedRoom);
@@ -69,6 +86,7 @@ export const usePlayer = create<State>()((set, get) => {
       if (playing) { active?.pause(); set({ playing: false }); return; }
       if (room && canSync(song)) return get().followRoom(room); // rejoin the room's clock rather than resuming a stale spot
       if (current?.id !== song.id || position >= song.duration_ms) return start(song, 0);
+      if (offScreen(song)) return;
       try { await active!.play(); set({ playing: true, error: null }); } catch (e) { set({ error: errorText(e) }); }
     },
     async next() {
@@ -111,11 +129,25 @@ export const usePlayer = create<State>()((set, get) => {
       if (current?.id !== next.id) { set({ queue: [next] }); return start(next, target); }
       if (!link.room.is_playing) { active?.pause(); set({ playing: false, position: target }); await active?.seek(target); return; }
       if (Math.abs((active?.position() ?? 0) - target) > 1500) await get().seek(target);
-      if (!playing) { try { await active!.play(); set({ playing: true }); } catch (e) { set({ error: errorText(e) }); } }
+      if (!playing && !offScreen(next)) { try { await active!.play(); set({ playing: true }); } catch (e) { set({ error: errorText(e) }); } }
     },
     leaveRoom() { if (!get().room) return; report(); active?.stop(); current = null; set({ room: null, song: null, queue: [], playing: false, position: 0 }); },
-    reset() { generation++; active?.stop(); active = null; current = null; listened = 0; window.clearInterval(ticker); set({ song: null, queue: [], index: 0, playing: false, room: null, position: 0, error: null, queueOpen: false }); },
+    dismiss() { if (get().room) return get().leaveRoom(); report(); get().reset(); },
+    reset() { generation++; resumeWhenSeen = null; active?.stop(); active = null; current = null; listened = 0; window.clearInterval(ticker); set({ song: null, queue: [], index: 0, playing: false, room: null, position: 0, error: null, queueOpen: false }); },
     setQueueOpen: (queueOpen) => set({ queueOpen }),
   };
 });
 export const currentLevel = () => active?.level() ?? null;
+
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    const { song, playing, toggle } = usePlayer.getState();
+    if (document.hidden) {
+      if (playing && song && offScreen(song)) { active?.pause(); usePlayer.setState({ playing: false }); }
+    } else {
+      const again = resumeWhenSeen === song?.id && !playing;
+      resumeWhenSeen = null;
+      if (again) void toggle();
+    }
+  });
+}

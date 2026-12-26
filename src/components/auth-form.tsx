@@ -79,6 +79,7 @@ export function AuthForm({ mode }: { mode: keyof typeof COPY }) {
                 {mode !== "forgot" && <Field label="Password" error={errors.password}><Input {...field("password")} type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} /></Field>}
                 {errors.form && <p role="alert" className="rounded-2xl bg-rose/15 p-3 text-sm text-rose">{errors.form}</p>}
                 <Button type="submit" size="lg" className="w-full" loading={busy}>{c.cta}</Button>
+                {mode === "signup" && <p className="text-center text-xs text-fog">By creating an account you agree to the <Link href="/terms" target="_blank" className="underline">Terms</Link>, including YouTube&apos;s Terms of Service, and the <Link href="/privacy" target="_blank" className="underline">Privacy policy</Link>.</p>}
               </form>
             )}
           <div className="mt-6 flex justify-between gap-4 text-sm text-fog">

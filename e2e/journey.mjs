@@ -2,6 +2,7 @@
 // Demo mode shares one browser profile (two tabs); Supabase mode uses two separate browsers.
 import { chromium } from "@playwright/test";
 import { mkdirSync } from "node:fs";
+import fixtures from "./fixtures.cjs";
 
 const base = process.argv[2] ?? "http://localhost:3000", shots = process.argv[3] ?? "/tmp/shots", separate = process.argv.includes("--two-contexts");
 mkdirSync(shots, { recursive: true });
@@ -15,7 +16,33 @@ const watch = (p, who) => {
 };
 const ctxA = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 const ctxB = separate ? await browser.newContext({ viewport: { width: 1280, height: 800 } }) : ctxA;
+// The browser's own calls to Audius and YouTube get fixtures. The server's calls are faked by fake-sources.cjs.
+for (const ctx of new Set([ctxA, ctxB])) {
+  await ctx.route("https://api.audius.co/**", (route) => {
+    const url = route.request().url();
+    return url.includes("/stream")
+      ? route.fulfill({ status: 200, contentType: "audio/wav", headers: { "accept-ranges": "none", "access-control-allow-origin": "*" }, body: fixtures.silence() })
+      : route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(fixtures.audius(url)) });
+  });
+  await ctx.route("https://www.youtube.com/iframe_api", (route) => route.fulfill({ status: 200, contentType: "text/javascript", body: fixtures.iframeApi }));
+}
 const a = await ctxA.newPage(), b = await ctxB.newPage(); watch(a, "A"); watch(b, "B");
+const searches = [];
+a.on("request", (r) => r.url().includes("/api/youtube?q=") && searches.push(r.url()));
+/** Whether the video is on screen, big enough and with nothing on top of it. */
+const videoShowing = (p) => p.evaluate(() => {
+  const box = document.getElementById("fake-yt"); if (!box) return "no player";
+  const r = box.getBoundingClientRect();
+  if (r.width < 200 || r.height < 200) return `too small: ${r.width}x${r.height}`;
+  if (r.top < 0 || r.left < 0 || r.bottom > innerHeight + 1 || r.right > innerWidth + 1) return `off screen: ${JSON.stringify(r)}`;
+  for (const [x, y] of [[r.left + 4, r.top + 4], [r.right - 4, r.top + 4], [r.left + r.width / 2, r.top + r.height / 2], [r.left + 4, r.bottom - 4], [r.right - 4, r.bottom - 4]]) {
+    const top = document.elementFromPoint(x, y); if (top !== box) return `covered by ${top?.tagName} ${top?.className?.toString().slice(0, 80)}`;
+  }
+  return "ok";
+});
+const videoState = (p, state) => p.waitForFunction((s) => document.getElementById("fake-yt")?.dataset.state === s, state);
+const expectShowing = async (p) => { await p.waitForTimeout(500); const v = await videoShowing(p); if (v !== "ok") throw new Error("video " + v); };
+const hide = (p, hidden) => p.evaluate((h) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => h }); document.dispatchEvent(new Event("visibilitychange")); }, hidden);
 const run = Date.now().toString(36).slice(-5);
 const step = async (name, fn) => { try { await fn(); console.log("ok   ", name); } catch (e) { failures.push(name); console.log("FAIL ", name, "-", e.message.split("\n").slice(0, 4).join(" | ")); await a.screenshot({ path: `${shots}/fail-${failures.length}.png` }).catch(() => {}); await b.screenshot({ path: `${shots}/fail-${failures.length}-b.png` }).catch(() => {}); } };
 const shot = (p, n) => p.screenshot({ path: `${shots}/${n}.png` });
@@ -96,13 +123,52 @@ await step("playlist: create, add, reorder, share card", async () => {
   await a.goto(`${base}/library`); await a.getByRole("button", { name: "New playlist" }).click();
   await a.getByLabel("Name").fill("Mix " + run); await a.getByRole("button", { name: "Create", exact: true }).click(); await a.waitForURL(/playlist\//);
   await a.getByRole("button", { name: "Add songs" }).click();
-  for (const s of ["Porchlight", "Steam"]) { await a.getByRole("dialog").getByRole("textbox").fill(s); await a.getByRole("dialog").getByRole("button", { name: new RegExp(s) }).click(); await a.waitForTimeout(400); }
+  for (const s of ["Porchlight", "Steam"]) { await a.getByRole("dialog").getByRole("textbox").fill(s); await a.getByRole("dialog").getByRole("button", { name: new RegExp(`^(?!Search).*${s}`) }).click(); await a.waitForTimeout(400); }
   await a.keyboard.press("Escape"); await a.getByRole("button", { name: "Move down" }).first().click(); await a.waitForTimeout(400);
   await a.getByRole("button", { name: "Share", exact: true }).click(); await a.getByLabel("Preview of your share card").waitFor(); await a.waitForTimeout(600); await shot(a, "04-share"); await a.keyboard.press("Escape");
 });
 await step("Music DNA", async () => { await a.goto(`${base}/dna`); await a.getByRole("heading", { name: "Favourite genres" }).waitFor(); await a.waitForTimeout(900); await shot(a, "05-dna"); });
 await step("Find Your VYBE", async () => { await a.goto(`${base}/match`); await a.getByRole("button", { name: "Turn on matching" }).click(); await a.getByText("Matching is on").waitFor(); await a.waitForTimeout(2500); await shot(a, "06-match"); });
 await step("discover search", async () => { await a.goto(`${base}/discover`); await shot(a, "07-discover"); await a.getByLabel("Search music").fill("halcyon"); await a.getByText("Low Tide").first().waitFor(); });
+await step("Audius results appear as you type and play", async () => {
+  await a.goto(`${base}/discover`); await a.getByLabel("Search music").fill("harbour");
+  await a.locator("#main").getByRole("button", { name: "Play Harbour Lights" }).first().click();
+  await a.getByText("Test Harbour · Audius").waitFor();
+  await a.waitForFunction(() => Number(document.querySelector('[aria-label="Seek"]').value) > 0);
+});
+await step("YouTube waits for Enter, then plays in a visible player", async () => {
+  await a.goto(`${base}/discover`); await a.getByLabel("Search music").fill("night signal"); await a.waitForTimeout(900);
+  if (searches.length) throw new Error("searched YouTube while typing");
+  await a.getByLabel("Search music").press("Enter");
+  await a.getByRole("button", { name: "Play Night Signal (test video)" }).click();
+  await videoState(a, "1"); await expectShowing(a); await shot(a, "10-youtube");
+  if (searches.length !== 1) throw new Error("searches: " + searches.length);
+});
+await step("video pauses while the tab is hidden and carries on after", async () => {
+  await hide(a, true); await videoState(a, "2"); await hide(a, false); await videoState(a, "1");
+});
+await step("menus and dialogs don't cover the video", async () => {
+  await a.getByRole("button", { name: "More options for Night Signal (test video)" }).click(); await expectShowing(a);
+  await a.getByRole("menuitem", { name: "Song details" }).click(); await a.getByRole("dialog").getByText("Watch on YouTube").waitFor(); await expectShowing(a);
+  await a.keyboard.press("Escape"); await a.getByRole("dialog").waitFor({ state: "detached" });
+  await a.getByRole("button", { name: "Queue", exact: true }).click(); await expectShowing(a); await a.getByRole("button", { name: "Close queue" }).click();
+});
+await step("a YouTube song plays for both people in a room", async () => {
+  await a.goto(`${base}/rooms`); await a.getByRole("button", { name: "Start a room" }).click();
+  await a.getByLabel("Room name").fill("Video room " + run);
+  await a.getByLabel("Optional: pick a song to open with").fill("morning");
+  await a.getByLabel("Optional: pick a song to open with").press("Enter");
+  await a.getByRole("dialog").getByRole("button", { name: /^(?!Search).*Morning Tide/ }).click();
+  await a.getByRole("button", { name: "Open the room" }).click(); await a.waitForURL(/rooms\/[0-9a-f-]{36}/);
+  await a.getByRole("button", { name: "Tune in" }).click(); await videoState(a, "1"); await expectShowing(a);
+  await b.goto(a.url()); await b.getByRole("button", { name: "Tune in" }).click(); await videoState(b, "1"); await expectShowing(b);
+  await a.getByRole("button", { name: "Pause for everyone" }).click(); await videoState(b, "2");
+  await a.getByRole("button", { name: "Resume for everyone" }).click(); await videoState(b, "1");
+  await shot(a, "11-video-room");
+  await a.setViewportSize({ width: 375, height: 760 }); await expectShowing(a); await shot(a, "12-video-room-mobile");
+  await a.setViewportSize({ width: 1440, height: 900 });
+  await a.getByRole("button", { name: "Close video" }).click();
+});
 await step("profile and settings save", async () => {
   await a.goto(`${base}/settings`); await a.getByLabel("Bio").fill("bio " + run); await a.getByRole("button", { name: "Save profile" }).click(); await a.getByText("Profile saved").waitFor();
   await a.getByText("Not set up on this server").waitFor(); await shot(a, "08-settings");
@@ -111,7 +177,7 @@ await step("profile and settings save", async () => {
 await step("mobile layouts have no sideways scroll", async () => {
   await a.setViewportSize({ width: 375, height: 760 });
   const wide = [];
-  for (const [i, path] of ["/home", "/discover", new URL(roomUrl).pathname, "/dna", "/match", "/library", "/messages", "/activity", "/profile", "/settings", "/"].entries()) {
+  for (const [i, path] of ["/home", "/discover", new URL(roomUrl).pathname, "/dna", "/match", "/library", "/messages", "/activity", "/profile", "/settings", "/terms", "/privacy", "/"].entries()) {
     await a.goto(base + path); await a.waitForTimeout(1200);
     const over = await a.evaluate(() => { window.scrollTo(2000, 0); const x = window.scrollX; window.scrollTo(0, 0); return Math.max(x, document.documentElement.scrollWidth - window.innerWidth); });
     if (over > 1) wide.push(`${path} +${over}px`);

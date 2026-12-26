@@ -10,7 +10,7 @@ import { usePlayer } from "@/lib/player";
 import { genreName } from "@/lib/music/genres";
 import type { Song } from "@/lib/types";
 import { cn, clock } from "@/lib/utils";
-import { Artwork, Bars } from "./art";
+import { Artwork, Bars, SourceTag } from "./art";
 import { useMe } from "./providers";
 import { ShareDialog } from "./share";
 import { Button, IconButton, Menu, Modal, Empty, LinkButton } from "./ui";
@@ -75,7 +75,7 @@ export function SongMenu({ song, extra = [] }: { song: Song; extra?: { label: st
             {!!song.genres.length && <div><dt className="text-fog">Genres</dt><dd>{song.genres.map(genreName).join(", ")}</dd></div>}
           </dl>
         </div>
-        {song.url && <a className="mt-4 block text-sm text-vio-soft underline" href={song.url} target="_blank" rel="noreferrer">Open in Apple Music</a>}
+        {song.url && <a className="mt-4 block text-sm text-vio-soft underline" href={song.url} target="_blank" rel="noopener">{song.provider === "youtube" ? "Watch on YouTube" : song.provider === "audius" ? "Open on Audius" : "Open in Apple Music"}</a>}
         {song.provider === "demo" && <p className="mt-4 text-xs text-fog">A fictional demo song. Its audio is generated in your browser.</p>}
       </Modal>
     </>
@@ -88,7 +88,9 @@ export function SongRow({ song, queue, index, note, trailing, extra }: { song: S
   return (
     <div className="group flex items-center gap-3 rounded-2xl p-2 transition hover:bg-slab">
       {index !== undefined && <span className="hidden w-5 shrink-0 text-right text-sm text-fog tabular-nums sm:block">{index + 1}</span>}
-      <button aria-label={`${playing ? "Pause" : "Play"} ${song.title}`} onClick={() => (current ? toggle() : play(song, queue))} className="relative size-12 shrink-0 overflow-hidden rounded-xl">
+      <button aria-label={`${playing ? "Pause" : "Play"} ${song.title}`} onClick={() => (current ? toggle() : play(song, queue))}
+        // YouTube asks that a thumbnail which starts playback be at least 120×70.
+        className={cn("relative shrink-0 overflow-hidden rounded-xl", song.provider === "youtube" ? "h-[4.5rem] w-32" : "size-12")}>
         <Artwork song={song} className="size-full" />
         <span className={cn("absolute inset-0 grid place-items-center bg-black/55 text-white transition", current ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100")}>
           {playing ? <Bars playing /> : <Play className="size-5 fill-current" />}
@@ -96,7 +98,7 @@ export function SongRow({ song, queue, index, note, trailing, extra }: { song: S
       </button>
       <div className="min-w-0 flex-1">
         <p className={cn("truncate text-[15px] font-semibold", current && "text-vio-soft")}>{song.title}</p>
-        <p className="truncate text-[13px] text-fog">{song.artist_id || song.provider === "demo" ? <Link href={`/artist/${encodeURIComponent(song.artist_id ?? "")}`} className="hover:text-paper hover:underline">{song.artist_name}</Link> : song.artist_name}{note && <> · {note}</>}</p>
+        <p className="truncate text-[13px] text-fog">{(song.provider === "youtube" || song.provider === "audius") && <SourceTag provider={song.provider} className="mr-1.5" />}{song.artist_id ? <Link href={`/artist/${encodeURIComponent(song.artist_id)}`} className="hover:text-paper hover:underline">{song.artist_name}</Link> : song.artist_name}{note && <> · {note}</>}</p>
       </div>
       {trailing}
       <span className="hidden text-[13px] text-fog tabular-nums sm:block">{clock(song.duration_ms)}</span>
@@ -120,7 +122,7 @@ export function SongTile({ song, queue, caption, footer, className }: { song: So
       <div className="mt-2.5 flex items-start gap-1">
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{song.title}</p>
-          <p className="truncate text-[13px] text-fog">{song.artist_name}</p>
+          <p className="truncate text-[13px] text-fog">{(song.provider === "youtube" || song.provider === "audius") && <SourceTag provider={song.provider} className="mr-1.5" />}{song.artist_name}</p>
           {caption && <p className="mt-1 line-clamp-2 text-xs text-vio-soft">{caption}</p>}
         </div>
         <SongMenu song={song} />

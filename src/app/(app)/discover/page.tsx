@@ -1,19 +1,20 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
 import { Search, Sparkles } from "lucide-react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import { AlbumCard, ArtistCard } from "@/components/cards";
+import { AudiusResults, AudiusTrending, YouTubeResults } from "@/components/music-search";
 import { Recommendations } from "@/components/recommendations";
 import { SongRow, SongTile, Rail } from "@/components/songs";
-import { Button, Chip, Empty, Input, Loading, Section } from "@/components/ui";
-import { useApple, useCatalog } from "@/lib/data";
+import { Button, Chip, Input, Loading, Section } from "@/components/ui";
+import { useApple, useCatalog, useDebounced } from "@/lib/data";
 import { useMyListening } from "@/lib/intel/hooks";
 import { when } from "@/lib/intel/dna";
 import { ranked } from "@/lib/intel/taste";
 import { demoArtists, demoSongs } from "@/lib/music/catalog";
 import { appleCatalog } from "@/lib/music/apple";
+import { AUDIUS_GENRE } from "@/lib/music/audius";
 import { GENRES, genreName } from "@/lib/music/genres";
 import type { Song } from "@/lib/types";
 import { errorText } from "@/lib/utils";
@@ -29,7 +30,9 @@ function Guide() {
     if (!mine || !question.trim()) return;
     setBusy(true); setError(""); setAnswer(null); setQ(question);
     try {
-      const candidates = demoSongs.filter((s) => !mine.disliked.includes(s.id)).map((s) => ({ id: s.id, title: s.title, artist: s.artist_name, genres: s.genres.map(genreName) }));
+      // YouTube's data isn't passed on to the language model.
+      const candidates = [...mine.songs].reverse().filter((s) => (s.provider === "demo" || s.provider === "audius") && !mine.disliked.includes(s.id))
+        .map((s) => ({ id: s.id, title: s.title.slice(0, 120), artist: s.artist_name.slice(0, 80), genres: s.genres.map(genreName) }));
       const taste = { genres: ranked(mine.taste.genres).slice(0, 8).map(([g]) => genreName(g)), artists: ranked(mine.taste.artists).slice(0, 10).map(([a]) => a), moods: ranked(mine.taste.moods).slice(0, 3).map(([m]) => m), discovery: Math.min(1, mine.taste.discovery), listensMostIn: when(mine.taste.hours)[0] };
       const res = await fetch("/api/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ task: "ask", question, taste, candidates: candidates.slice(0, 100) }) });
       const data = await res.json(); if (!res.ok) throw new Error(data.error ?? "The guide isn't available.");
@@ -46,7 +49,7 @@ function Guide() {
             <Button type="submit" loading={busy} disabled={!q.trim() || !status?.configured}>Ask</Button>
           </form>
           <div className="mt-3 flex flex-wrap gap-2">{["Surprise me outside my usual", "Focus without lyrics in the way", "Get a room dancing"].map((s) => <Chip key={s} onClick={() => ask(s)} disabled={busy || !status?.configured}>{s}</Chip>)}</div>
-          <p className="mt-3 text-xs text-fog">The guide picks from the demo catalogue using song details and your taste summary. It hasn&apos;t heard the audio.</p>
+          <p className="mt-3 text-xs text-fog">The guide picks from the demo songs and Audius songs you&apos;ve played or saved, using song details and your taste summary. It hasn&apos;t heard the audio.</p>
         </>
       )}
       {busy && <Loading rows={2} className="mt-4" />}
@@ -74,33 +77,40 @@ function AppleShelves() {
 
 function Discover() {
   const params = useSearchParams();
-  const [q, setQ] = useState(params.get("q") ?? ""), [term, setTerm] = useState(q), [g, setG] = useState<string | null>(null);
+  const [q, setQ] = useState(params.get("q") ?? ""), [submitted, setSubmitted] = useState(""), [g, setG] = useState<string | null>(null);
+  const term = useDebounced(q.trim(), 300);
   const { catalog, live, source } = useCatalog();
-  useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 300); return () => clearTimeout(t); }, [q]);
-  const { data, isFetching, error, refetch } = useQuery({ queryKey: ["search", source, term], enabled: term.length > 1, queryFn: () => catalog.search(term) });
+  const { data } = useQuery({ queryKey: ["search", source, term], enabled: term.length > 1, queryFn: () => catalog.search(term) });
   const inGenre = g ? demoSongs.filter((s) => s.genres.includes(g)) : [];
+  const local = live ? "Apple Music" : "VYBE demo";
+  const grid = (songs: Song[]) => <div className="grid gap-x-4 lg:grid-cols-2">{songs.map((s) => <SongRow key={s.id} song={s} queue={songs} />)}</div>;
   return (
     <>
       <h1 className="text-3xl font-extrabold sm:text-5xl">Discover</h1>
-      <div className="relative mt-5"><Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-fog" />
-        <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Songs, artists, albums or genres" aria-label="Search music" className="h-14 rounded-full pl-12 text-lg" /></div>
-      <p className="mt-2 px-2 text-xs text-fog">{live ? "Searching the Apple Music catalogue." : <>Searching VYBE&apos;s fictional demo catalogue. <Link href="/settings" className="text-vio-soft underline">Connect Apple Music</Link> for real music.</>}</p>
+      <form role="search" className="relative mt-5" onSubmit={(e) => { e.preventDefault(); setSubmitted(q.trim()); }}><Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-fog" />
+        <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Songs, artists or a YouTube link" aria-label="Search music" className="h-14 rounded-full pl-12 text-lg" /></form>
+      <p className="mt-2 px-2 text-xs text-fog">Audius results appear as you type. Press Enter to search YouTube too.</p>
       {term.length > 1 ? (
-        error ? <Empty title="Search failed" action={<Button onClick={() => refetch()}>Try again</Button>}>{errorText(error)}</Empty>
-        : !data || (isFetching && !data.songs.length) ? <Loading rows={5} className="mt-6" />
-        : !data.songs.length && !data.artists.length && !data.albums.length ? <Empty icon={<Search />} title={`Nothing for “${term}”`}>Try an artist name or a genre.</Empty>
-        : <>
-          {!!data.artists.length && <Section title="Artists"><Rail>{data.artists.map((a) => <ArtistCard key={a.id} artist={a} />)}</Rail></Section>}
-          {!!data.songs.length && <Section title="Songs"><div className="grid gap-x-4 lg:grid-cols-2">{data.songs.map((s) => <SongRow key={s.id} song={s} queue={data.songs} />)}</div></Section>}
-          {!!data.albums.length && <Section title="Albums"><Rail>{data.albums.map((a) => <AlbumCard key={a.id} album={a} />)}</Rail></Section>}
+        <>
+          <Section title="YouTube"><YouTubeResults term={term} submitted={submitted}>{grid}</YouTubeResults></Section>
+          <Section title="Audius">
+            <AudiusResults term={term}>{(songs, artists) => (<>
+              {!!artists.length && <div className="mb-4"><Rail>{artists.map((a) => <ArtistCard key={a.id} artist={a} />)}</Rail></div>}
+              {grid(songs)}
+            </>)}</AudiusResults>
+          </Section>
+          {!!data?.songs.length && <Section title={`${local} songs`}>{grid(data.songs)}</Section>}
+          {!!data?.artists.length && <Section title={`${local} artists`}><Rail>{data.artists.map((a) => <ArtistCard key={a.id} artist={a} />)}</Rail></Section>}
+          {!!data?.albums.length && <Section title={`${local} albums`}><Rail>{data.albums.map((a) => <AlbumCard key={a.id} album={a} />)}</Rail></Section>}
         </>
       ) : (
         <>
           <Guide />
           <Section title="Browse by genre">
             <div className="flex flex-wrap gap-2">{GENRES.map((x) => <button key={x.id} aria-pressed={g === x.id} onClick={() => setG(g === x.id ? null : x.id)} className="rounded-2xl px-5 py-3 font-bold transition hover:-translate-y-0.5 aria-pressed:ring-2 aria-pressed:ring-paper" style={{ background: `linear-gradient(135deg, hsl(${x.hue} 60% 38%), hsl(${x.hue + 30} 50% 18%))` }}>{x.name}</button>)}</div>
-            {g && <div className="mt-4 grid gap-x-4 lg:grid-cols-2">{inGenre.map((s) => <SongRow key={s.id} song={s} queue={inGenre} />)}</div>}
+            {g && <div className="mt-4"><h3 className="mb-1 text-sm font-bold text-fog">VYBE demo songs</h3>{grid(inGenre)}</div>}
           </Section>
+          {g && AUDIUS_GENRE[g] ? <AudiusTrending genre={AUDIUS_GENRE[g]} title={`${genreName(g)} on Audius`} /> : <AudiusTrending />}
           <AppleShelves />
           <Recommendations />
           <Section title="Demo artists"><div className="grid grid-cols-3 gap-4 sm:grid-cols-4 lg:grid-cols-8">{demoArtists.slice(0, 16).map((a) => <ArtistCard key={a.id} artist={a} />)}</div></Section>

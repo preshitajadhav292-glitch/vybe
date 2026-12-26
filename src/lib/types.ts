@@ -16,9 +16,11 @@ export type Block = { blocker_id: string; blocked_id: string; created_at: string
 export type Artist = { id: string; provider: string; name: string; genres: string[]; artwork_url: string | null };
 export type Album = { id: string; provider: string; title: string; artist_id: string | null; artist_name: string; year: number | null; artwork_url: string | null };
 export type Song = {
-  id: string; provider: "demo" | "apple"; title: string; artist_name: string; artist_id: string | null;
+  id: string; provider: "demo" | "apple" | "audius" | "youtube"; title: string; artist_name: string; artist_id: string | null;
   album_name: string | null; album_id: string | null; artwork_url: string | null; duration_ms: number;
   genres: string[]; year: number | null; url: string | null;
+  /** Set by the database. YouTube details older than 30 days are fetched again. */
+  updated_at?: string;
 };
 export type HistoryRow = { id: string; user_id: string; song_id: string; room_id: string | null; listened_ms: number; played_at: string };
 export type NowPlaying = { user_id: string; song_id: string; room_id: string | null; updated_at: string };

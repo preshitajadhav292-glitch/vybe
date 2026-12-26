@@ -51,8 +51,8 @@ export default function Landing() {
       </section>
 
       <footer className="mx-auto mt-24 max-w-6xl px-5 pb-12 text-sm text-fog">
-        <p>VYBE works with your own Apple Music subscription, and ships with a fictional demo catalogue so you can try it first. VYBE is not affiliated with Apple.</p>
-        <p className="mt-3 flex gap-4"><Link href="/signup" className="hover:text-paper">Create account</Link><Link href="/login" className="hover:text-paper">Log in</Link></p>
+        <p>VYBE plays music through YouTube&apos;s own player and Audius, or your own Apple Music subscription, and includes a fictional demo catalogue. VYBE is not affiliated with Google, Audius or Apple.</p>
+        <p className="mt-3 flex gap-4"><Link href="/signup" className="hover:text-paper">Create account</Link><Link href="/login" className="hover:text-paper">Log in</Link><Link href="/terms" className="hover:text-paper">Terms</Link><Link href="/privacy" className="hover:text-paper">Privacy</Link></p>
       </footer>
     </div>
   );
