@@ -1,34 +1,16 @@
-// Integration tests for the real database rules. Needs `npx supabase start` and:
-//   SUPABASE_TEST_URL, SUPABASE_TEST_ANON_KEY, SUPABASE_TEST_SERVICE_KEY (all set by `npm run test:db`)
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+// Integration tests for the real database rules. Needs a local Supabase (`npm run test:db`).
 import { beforeAll, describe, expect, it } from "vitest";
+import { client, ok, ready, rows, user, type User } from "./helpers";
 
-const url = process.env.SUPABASE_TEST_URL, key = process.env.SUPABASE_TEST_ANON_KEY, serviceKey = process.env.SUPABASE_TEST_SERVICE_KEY;
 const song = "demo:juno-vale-rem", other = "demo:tomo-ishida-trio-steam";
-type User = { sb: SupabaseClient; id: string };
-const run = Date.now().toString(36).slice(-6);
 
-async function user(name: string): Promise<User> {
-  const sb = createClient(url!, key!, { auth: { persistSession: false } });
-  const email = `${name}${run}@example.test`, password = "password123";
-  // Made by the administrator, so these tests don't each need to open a confirmation email.
-  const admin = createClient(url!, serviceKey!, { auth: { persistSession: false } });
-  const made = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { username: name + run, display_name: name } });
-  if (made.error) throw made.error;
-  const { error } = await sb.auth.signInWithPassword({ email, password });
-  if (error) throw error;
-  return { sb, id: made.data.user.id };
-}
-const ok = <T>(r: { data: T; error: { message: string } | null }) => { if (r.error) throw new Error(r.error.message); return r.data as NonNullable<T>; };
-const rows = async (u: User, table: string, column: string, value: string) => ok(await u.sb.from(table).select("*").eq(column, value)) as Record<string, unknown>[];
-
-describe.skipIf(!url || !key || !serviceKey)("Supabase row level security and realtime", () => {
+describe.skipIf(!ready)("Supabase row level security and realtime", () => {
   let a: User, b: User, c: User, room: string, code: string;
   beforeAll(async () => { [a, b, c] = await Promise.all([user("ana"), user("ben"), user("cat")]); });
 
   it("creates a profile for each new account and blocks anonymous reads", async () => {
-    expect((await rows(a, "profiles", "id", a.id))[0].username).toBe("ana" + run);
-    const anon = createClient(url!, key!, { auth: { persistSession: false } });
+    expect((await rows(a, "profiles", "id", a.id))[0].username).toMatch(/^ana/);
+    const anon = client();
     expect((await anon.from("profiles").select("*")).error).toBeTruthy();
   });
 
@@ -42,7 +24,7 @@ describe.skipIf(!url || !key || !serviceKey)("Supabase row level security and re
   it("hides private rooms until someone has the code", async () => {
     room = ok(await a.sb.rpc("create_room", { p_title: "Secret", p_description: "", p_private: true, p_queue_mode: "suggest", p_hue: 10, p_song: song }));
     expect(await rows(b, "listening_rooms", "id", room)).toHaveLength(0);
-    expect((await b.sb.rpc("join_room", { p_room: room })).error?.message).toMatch(/invitation/);
+    expect(ok(await b.sb.rpc("join_room", { p_room: room }))).toBe(false);
     expect(await rows(b, "room_invites", "room_id", room)).toHaveLength(0);
     code = (await rows(a, "room_invites", "room_id", room))[0].code as string;
     expect(ok(await b.sb.rpc("room_by_invite", { p_code: code }))).toMatchObject({ id: room });
@@ -54,7 +36,7 @@ describe.skipIf(!url || !key || !serviceKey)("Supabase row level security and re
     const listen = async (u: User) => {
       const got: string[] = [];
       await u.sb.realtime.setAuth();
-      const channel = u.sb.channel(`room:${room}`, { config: { private: true } }).on("broadcast", { event: "change" }, ({ payload }) => payload.table === "messages" && got.push(payload.row.body));
+      const channel = u.sb.channel(`room:${room}:0`, { config: { private: true } }).on("broadcast", { event: "change" }, ({ payload }) => payload.table === "messages" && got.push(payload.row.body));
       const status = await new Promise<string>((res) => channel.subscribe((s) => s !== "CLOSED" && res(s)));
       return { got, status };
     };

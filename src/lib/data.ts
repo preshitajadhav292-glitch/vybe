@@ -90,8 +90,12 @@ export function useLive(topic: string | null, invalidate: (table: string) => unk
   const fns = useRef({ invalidate, onBroadcast: opts.onBroadcast, catchUp: opts.catchUp });
   useEffect(() => { fns.current = { invalidate, onBroadcast: opts.onBroadcast, catchUp: opts.catchUp }; });
   const send = useRef<(e: string, p: Record<string, unknown>) => void>(() => {});
+  const place = useRef("");
   useEffect(() => {
     if (!topic) return;
+    // A room moves to a new channel when someone is removed. Everyone else shouldn't see that as a lost connection.
+    const [kind, id] = topic.split(":"), moved = place.current === `${kind}:${id}`;
+    place.current = `${kind}:${id}`;
     let dropped = false, joined = false;
     const seen = new Set<string>();
     const refetch = (table: string) => fns.current.invalidate(table).forEach((queryKey) => { seen.add(JSON.stringify(queryKey)); void qc.invalidateQueries({ queryKey }); });
@@ -100,7 +104,7 @@ export function useLive(topic: string | null, invalidate: (table: string) => unk
       onBroadcast: (e, p) => fns.current.onBroadcast?.(e, p),
       onPresence: opts.presence ? setPresent : undefined,
       onStatus: (s) => {
-        setStatus(s);
+        if (!moved || s !== "connecting") setStatus(s);
         if (s === "reconnecting") dropped = true;
         // Anything that arrived between the first fetch and joining the channel would otherwise be missed.
         if (s === "live" && !joined) { joined = true; fns.current.catchUp?.forEach(refetch); }

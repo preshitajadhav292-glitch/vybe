@@ -8,7 +8,8 @@ export type RpcMap = {
   username_available: [{ name: string }, boolean];
   create_room: [{ p_title: string; p_description: string; p_private: boolean; p_queue_mode: "open" | "suggest"; p_hue: number; p_song?: string | null }, string];
   room_by_invite: [{ p_code: string }, { id: string; title: string; description: string; hue: number; member_count: number; host: string } | null];
-  join_room: [{ p_room: string; p_code?: string | null }, void];
+  join_room: [{ p_room: string; p_code?: string | null }, /** false: this private room needs a working invite */ boolean];
+  reset_room_invite: [{ p_room: string }, string];
   leave_room: [{ p_room: string }, void];
   end_room: [{ p_room: string }, void];
   room_heartbeat: [{ p_room: string }, void];

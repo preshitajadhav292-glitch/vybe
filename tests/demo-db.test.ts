@@ -20,10 +20,25 @@ describe("demo backend follows the same rules as the database", () => {
     const { a, b } = await world();
     const room = await a.d.rpc("create_room", { p_title: "Secret", p_description: "", p_private: true, p_queue_mode: "open", p_hue: 1, p_song: song });
     expect(await b.d.list("listening_rooms", { eq: { id: room } })).toHaveLength(0);
-    await expect(b.d.rpc("join_room", { p_room: room })).rejects.toThrow(/invitation/);
+    expect(await b.d.rpc("join_room", { p_room: room })).toBe(false);
     const [{ code }] = await a.d.list("room_invites", { eq: { room_id: room } });
     await b.d.rpc("join_room", { p_room: room, p_code: code });
     expect(await b.d.list("room_participants", { eq: { room_id: room } })).toHaveLength(2);
+  });
+
+  it("cancels old invites, limits guesses and moves the live channel when someone is removed", async () => {
+    const { a, b } = await world();
+    const room = await a.d.rpc("create_room", { p_title: "Secret", p_description: "", p_private: true, p_queue_mode: "open", p_hue: 1 });
+    const [{ code: old }] = await a.d.list("room_invites", { eq: { room_id: room } });
+    const fresh = await a.d.rpc("reset_room_invite", { p_room: room });
+    expect(await b.d.rpc("room_by_invite", { p_code: old })).toBeNull();
+    expect(await b.d.rpc("join_room", { p_room: room, p_code: old })).toBe(false);
+    expect(await b.d.rpc("join_room", { p_room: room, p_code: fresh })).toBe(true);
+    await expect(b.d.rpc("reset_room_invite", { p_room: room })).rejects.toThrow(/host and moderators/);
+    await a.d.rpc("room_moderate", { p_room: room, p_user: b.id, p_action: "remove" });
+    expect((await a.d.list("listening_rooms", { eq: { id: room } }))[0].live_epoch).toBe(1);
+    for (let i = 0; i < 9; i++) await b.d.rpc("room_by_invite", { p_code: `WRONG${i}` });
+    await expect(b.d.rpc("room_by_invite", { p_code: fresh })).rejects.toThrow(/Too many wrong/);
   });
 
   it("keeps playback controls with hosts, routes suggestions and hands the room on", async () => {

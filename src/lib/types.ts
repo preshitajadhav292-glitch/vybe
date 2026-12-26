@@ -30,9 +30,9 @@ export type Personality = { user_id: string; headline: string; summary: string; 
 export type Room = {
   id: string; host_id: string; title: string; description: string; is_private: boolean; queue_mode: "open" | "suggest"; hue: number;
   current_item_id: string | null; current_song_id: string | null; is_playing: boolean; started_at: string | null; paused_ms: number;
-  member_count: number; last_active_at: string; ended_at: string | null; created_at: string;
+  member_count: number; /** Part of the live channel's name. It changes when someone is removed. */ live_epoch: number; last_active_at: string; ended_at: string | null; created_at: string;
 };
-export type RoomInvite = { room_id: string; code: string; created_at: string };
+export type RoomInvite = { room_id: string; code: string; created_at: string; expires_at: string };
 export type Participant = { room_id: string; user_id: string; role: RoomRole; muted: boolean; joined_at: string; last_seen_at: string };
 export type QueueItem = { id: string; room_id: string; song_id: string; added_by: string | null; status: QueueStatus; position: number; vote_count: number; created_at: string };
 export type QueueVote = { item_id: string; user_id: string };

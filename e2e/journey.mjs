@@ -118,6 +118,25 @@ await step("queue updates live and host skips for everyone", async () => {
   await a.getByRole("button", { name: "Skip for everyone" }).click();
   await b.locator("section").getByText("Amber Hours").waitFor();
   });
+await step("a private room: cancel an invite, join with the new one, then get removed", async () => {
+  await a.goto(`${base}/rooms`); await a.getByRole("button", { name: "Start a room" }).click();
+  await a.getByLabel("Room name").fill("Private room " + run); await a.getByText("Private room", { exact: true }).click();
+  await a.getByRole("button", { name: "Open the room" }).click(); await a.waitForURL(/rooms\/[0-9a-f-]{36}/);
+  const link = async () => { // read from the share dialog's WhatsApp button
+    await a.getByRole("button", { name: "Share", exact: true }).click();
+    const href = await a.getByRole("link", { name: "WhatsApp" }).getAttribute("href"); await a.keyboard.press("Escape");
+    return base + /\/join\/[A-Z0-9]+/.exec(decodeURIComponent(href))[0];
+  };
+  const old = await link();
+  await a.getByRole("button", { name: "Invite friends" }).click(); await a.getByRole("button", { name: "Cancel it and make a new one" }).click();
+  await a.getByText("New invite link ready").waitFor(); await shot(a, "13-invite"); await a.keyboard.press("Escape");
+  await b.goto(old); await b.getByText("That invite doesn't work").waitFor();
+  await b.goto(await link()); await b.getByRole("button", { name: "Join the room" }).click(); await a.getByText("2 listeners").waitFor();
+  await a.getByRole("button", { name: "Manage Ravi" }).click(); await a.getByRole("menuitem", { name: "Remove from room" }).click();
+  await b.getByText("You're no longer in this room").waitFor(); await a.getByText("1 listener").waitFor();
+  await a.getByLabel("Message the room").fill("still live"); await a.getByRole("button", { name: "Send", exact: true }).click(); await a.getByRole("log").getByText("still live").waitFor();
+  if (await a.getByText(/Reconnecting|Connecting/).count()) throw new Error("the host lost the live connection");
+});
 await step("direct message with unread badge", async () => {
   await b.goto(`${base}/u/maya${run}`); await b.getByRole("button", { name: "Follow", exact: true }).click();
   await b.getByRole("button", { name: "Following", exact: true }).waitFor();

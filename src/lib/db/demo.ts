@@ -58,9 +58,11 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
   });
   const publish = (topic: string, c: Change) => { const m: BusMessage = { kind: "change", topic, data: c, from: tab }; deliver(m); bus.post(m); };
   const topics = (s: Store, { table, row }: Change): string[] => {
-    const where = (m?: Row) => (m?.room_id ? [`room:${m.room_id}`] : m?.conversation_id ? [`dm:${m.conversation_id}`] : []);
-    if (table === "listening_rooms") return [`room:${row.id}`];
-    if (table === "room_participants" || table === "room_queue") return [`room:${row.room_id}`];
+    const live = (id: unknown) => { const r = s.listening_rooms.find((x) => x.id === id); return r ? [`room:${r.id}:${r.live_epoch ?? 0}`] : []; };
+    const where = (m?: Row) => (m?.room_id ? live(m.room_id) : m?.conversation_id ? [`dm:${m.conversation_id}`] : []);
+    if (table === "listening_rooms") return live(row.id);
+    if (table === "room_participants" && row.left_epoch !== undefined) return [`room:${row.room_id}:${row.left_epoch}`]; // people still on the channel the room just left
+    if (table === "room_participants" || table === "room_queue") return live(row.room_id);
     if (table === "messages") return where(row).concat(row.conversation_id ? s.conversation_members.filter((c) => c.conversation_id === row.conversation_id).map((c) => `user:${c.user_id}`) : []);
     if (table === "message_reactions") return where(s.messages.find((x) => x.id === row.message_id) as unknown as Row);
     if (table === "notifications") return [`user:${row.user_id}`];
@@ -178,35 +180,58 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
       : { current_item_id: null, current_song_id: null, is_playing: false, started_at: null, paused_ms: 0 });
     if (q) { q.status = "playing"; emit("room_queue", "UPDATE", q); }
   }
+  const WEEK = 7 * 86400_000, code = () => crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase();
+  const valid = (i: { created_at: string; expires_at?: string }) => Date.parse(i.expires_at ?? i.created_at) + (i.expires_at ? 0 : WEEK) > Date.now(); // demo data saved before invites expired has no date
+  const renewInvite = (s: Store, room: string) => Object.assign(s.room_invites.find((i) => i.room_id === room)!, { code: code(), created_at: now(), expires_at: new Date(Date.now() + WEEK).toISOString() }).code;
+  const tries = (s: Store, u: string) => (s.invite_tries_demo ?? []).filter((t) => t.user_id === u && t.at > Date.now() - 600_000);
+  const checkTries = (s: Store, u: string) => { if (tries(s, u).length >= 10) err("Too many wrong invite codes. Try again in 10 minutes."); };
+  const wrongInvite = (s: Store, u: string, c: string) => { s.invite_tries_demo = [...tries(s, u).filter((t) => t.code !== c.toUpperCase()), { user_id: u, code: c.toUpperCase(), at: Date.now() }]; };
+  /** Takes someone out of a room. Removing them, or leaving a private room, moves everyone else to a new live channel. */
+  const takeOut = (s: Store, room: string, index: number, removed: boolean) => {
+    const [gone] = s.room_participants.splice(index, 1), r = s.listening_rooms.find((x) => x.id === room)!;
+    emit("room_participants", "DELETE", { ...gone, left_epoch: r.live_epoch ?? 0 }); members(s, room);
+    if (removed || r.is_private) r.live_epoch = (r.live_epoch ?? 0) + 1;
+  };
   const user = () => me() ?? err("Sign in first");
   const rpc: { [R in keyof RpcMap]: (s: Store, a: RpcMap[R][0]) => RpcMap[R][1] } = {
     username_available: (s, { name }) => /^[a-z0-9_]{3,20}$/.test(name.toLowerCase()) && !s.profiles.some((p) => p.username === name.toLowerCase()),
     create_room(s, a) {
       const host = user(), id = crypto.randomUUID();
       const r: Room = { id, host_id: host, title: a.p_title.trim() || err("Give your room a name."), description: a.p_description.trim(), is_private: a.p_private, queue_mode: a.p_queue_mode, hue: a.p_hue,
-        current_item_id: null, current_song_id: null, is_playing: false, started_at: null, paused_ms: 0, member_count: 1, last_active_at: now(), ended_at: null, created_at: now() };
+        current_item_id: null, current_song_id: null, is_playing: false, started_at: null, paused_ms: 0, member_count: 1, live_epoch: 0, last_active_at: now(), ended_at: null, created_at: now() };
       s.listening_rooms.push(r);
-      s.room_invites.push({ room_id: id, code: crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase(), created_at: now() });
+      s.room_invites.push({ room_id: id, code: code(), created_at: now(), expires_at: new Date(Date.now() + WEEK).toISOString() });
       s.room_participants.push({ room_id: id, user_id: host, role: "host", muted: false, joined_at: now(), last_seen_at: now() });
       if (a.p_song) rpc.room_add_song(s, { p_room: id, p_song: a.p_song });
       return id;
     },
     room_by_invite(s, { p_code }) {
-      const i = s.room_invites.find((x) => x.code === p_code.toUpperCase()), r = s.listening_rooms.find((x) => x.id === i?.room_id && !x.ended_at);
+      const u = user(); checkTries(s, u);
+      const i = s.room_invites.find((x) => x.code === p_code.toUpperCase() && valid(x)), r = s.listening_rooms.find((x) => x.id === i?.room_id && !x.ended_at);
+      if (!r) wrongInvite(s, u, p_code);
       return r ? { id: r.id, title: r.title, description: r.description, hue: r.hue, member_count: r.member_count, host: s.profiles.find((p) => p.id === r.host_id)!.display_name } : null;
     },
     join_room(s, { p_room, p_code }) {
       const u = user(), r = liveRoom(s, p_room);
       if (s.room_bans_demo?.includes(p_room + u) || blocked(s, r.host_id, u)) err("You can't join this room.");
       const here = s.room_participants.find((p) => p.room_id === p_room && p.user_id === u);
-      if (here) { here.last_seen_at = now(); return; }
-      if (r.is_private && r.host_id !== u && !s.room_invites.some((i) => i.room_id === p_room && i.code === p_code?.toUpperCase())) err("You need an invitation to join this room.");
+      if (here) { here.last_seen_at = now(); return true; }
+      if (r.is_private && r.host_id !== u) {
+        if (!p_code) return false;
+        checkTries(s, u);
+        if (!s.room_invites.some((i) => i.room_id === p_room && i.code === p_code.toUpperCase() && valid(i))) { wrongInvite(s, u, p_code); return false; }
+      }
       const p: Participant = { room_id: p_room, user_id: u, role: r.host_id === u ? "host" : "listener", muted: false, joined_at: now(), last_seen_at: now() };
       s.room_participants.push(p); members(s, p_room); emit("room_participants", "INSERT", p);
+      return true;
+    },
+    reset_room_invite(s, { p_room }) {
+      if ((role(s, p_room) ?? "listener") === "listener") err("Only the host and moderators can make a new invite link.");
+      return renewInvite(s, p_room);
     },
     leave_room(s, { p_room }) {
       const u = user(), i = s.room_participants.findIndex((p) => p.room_id === p_room && p.user_id === u); if (i < 0) return;
-      emit("room_participants", "DELETE", s.room_participants.splice(i, 1)[0]); members(s, p_room);
+      takeOut(s, p_room, i, false);
       const r = s.listening_rooms.find((x) => x.id === p_room)!; if (r.host_id !== u) return;
       const rank = { host: 0, moderator: 1, listener: 2 };
       const heir = s.room_participants.filter((p) => p.room_id === p_room).sort((a, b) => rank[a.role] - rank[b.role] || a.joined_at.localeCompare(b.joined_at))[0];
@@ -255,14 +280,16 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
       const mineRole = role(s, p_room), i = s.room_participants.findIndex((p) => p.room_id === p_room && p.user_id === p_user), them = s.room_participants[i];
       if (!mineRole || mineRole === "listener" || !them || them.role === "host" || (mineRole === "moderator" && them.role === "moderator")) err("You don't have permission to do that.");
       if ((p_action === "promote" || p_action === "demote") && mineRole !== "host") err("Only the host can change roles.");
-      if (p_action === "remove") { (s.room_bans_demo ??= []).push(p_room + p_user); s.room_participants.splice(i, 1); members(s, p_room); emit("room_participants", "DELETE", them); return; }
+      if (p_action === "remove") { (s.room_bans_demo ??= []).push(p_room + p_user); takeOut(s, p_room, i, true); return; }
       if (p_action === "mute" || p_action === "unmute") them.muted = p_action === "mute"; else them.role = p_action === "promote" ? "moderator" : "listener";
       emit("room_participants", "UPDATE", them);
     },
     invite_to_room(s, { p_room, p_user }) {
-      const u = user(); if (!role(s, p_room)) err("Join the room first.");
-      const r = liveRoom(s, p_room), code = s.room_invites.find((i) => i.room_id === p_room)!.code;
-      if (!s.notifications.some((n) => n.user_id === p_user && n.actor_id === u && n.type === "room_invite" && n.data.room_id === p_room && Date.now() - Date.parse(n.created_at) < 600000))
+      const u = user(), mineRole = role(s, p_room); if (!mineRole) err("Join the room first.");
+      const r = liveRoom(s, p_room), current = s.room_invites.find((i) => i.room_id === p_room)!;
+      if (!valid(current) && mineRole === "listener") err("The invite link has expired. Ask the host for a new one.");
+      const code = valid(current) ? current.code : renewInvite(s, p_room);
+      if (!s.notifications.some((n) => n.user_id === p_user && n.actor_id === u && n.type === "room_invite" && n.data.code === code && Date.now() - Date.parse(n.created_at) < 600000))
         notify(s, p_user, u, "room_invite", { room_id: r.id, title: r.title, code });
     },
     start_conversation(s, { p_user }) {
