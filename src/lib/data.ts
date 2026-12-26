@@ -60,7 +60,7 @@ export function useDebounced<T>(value: T, ms: number) {
 /** Whether this server has a YouTube key. Undefined while that's being checked. */
 export const useYouTube = () => useQuery({ queryKey: ["youtube-status"], staleTime: Infinity, queryFn: youtubeConfigured }).data;
 
-/** The built-in catalogue: Apple Music once it is connected, otherwise VYBE's fictional demo songs. YouTube and Audius are searched alongside it. */
+/** The built-in catalogue: Apple Music once it is connected, otherwise VYBEE's fictional demo songs. YouTube and Audius are searched alongside it. */
 export function useCatalog() {
   const apple = useApple(), live = !!apple?.configured && apple.authorized;
   return { live, catalog: live ? appleCatalog : demoCatalog, source: live ? ("apple" as const) : ("demo" as const) };

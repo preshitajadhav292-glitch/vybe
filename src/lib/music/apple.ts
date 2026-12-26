@@ -1,6 +1,6 @@
 "use client";
 // Apple Music through the official MusicKit JS v3 SDK, loaded from Apple's CDN (the licence requires that it is not re-hosted).
-// Audio flows from Apple straight to the listener's browser. VYBE never fetches, stores or relays it, and never sees the
+// Audio flows from Apple straight to the listener's browser. VYBEE never fetches, stores or relays it, and never sees the
 // Music User Token on its servers: MusicKit keeps it in this browser.
 import type { Song } from "@/lib/types";
 import { toAlbum, toArtist, toSongs, type AppleResource } from "./apple-format";
@@ -38,7 +38,7 @@ export function musicKit() {
     const { configured, token, problem } = await appleSetup();
     if (!configured || !token) throw new Error(problem ?? "Apple Music isn't set up on this server yet.");
     await loadScript();
-    await window.MusicKit!.configure({ developerToken: token, app: { name: "VYBE", build: "0.1.0" } });
+    await window.MusicKit!.configure({ developerToken: token, app: { name: "VYBEE", build: "0.1.0" } });
     return window.MusicKit!.getInstance();
   })().catch((e) => { kit = null; throw e; }));
 }

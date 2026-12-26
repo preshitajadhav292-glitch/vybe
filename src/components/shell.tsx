@@ -17,12 +17,12 @@ import { Button, Modal, Skeleton, Empty } from "./ui";
 
 const NAV = [
   { href: "/home", label: "Home", icon: House }, { href: "/discover", label: "Discover", icon: Compass }, { href: "/rooms", label: "Listen Together", icon: Radio },
-  { href: "/dna", label: "Music DNA", icon: Dna }, { href: "/match", label: "Find Your VYBE", icon: HeartHandshake }, { href: "/library", label: "Your Library", icon: Library },
+  { href: "/dna", label: "Music DNA", icon: Dna }, { href: "/match", label: "Find Your VYBEE", icon: HeartHandshake }, { href: "/library", label: "Your Library", icon: Library },
   { href: "/messages", label: "Messages", icon: MessageCircle }, { href: "/activity", label: "Activity", icon: Activity }, { href: "/profile", label: "Profile", icon: User },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 export const Logo = ({ className }: { className?: string }) => (
-  <span className={cn("display inline-flex items-center gap-2 text-2xl font-black", className)}><AudioLines className="size-6 text-vio" />VYBE</span>
+  <span className={cn("display inline-flex items-center gap-2 text-2xl font-black", className)}><AudioLines className="size-6 text-vio" />VYBEE</span>
 );
 
 const barHeight = cssHeight("--bar-h");
@@ -139,6 +139,6 @@ export function AuthGate({ children, bare }: { children: React.ReactNode; bare?:
   useEffect(() => { if (ready && !userId) router.replace(`/login?next=${encodeURIComponent(path + location.search)}`); }, [ready, userId, path, router]);
   useEffect(() => { if (me && !me.onboarded_at && path !== "/onboarding") router.replace("/onboarding"); }, [me, path, router]);
   if (isError) return <Empty title="Couldn't load your account" action={<Button onClick={() => refetch()}>Try again</Button>}>Check your connection and that the database is set up.</Empty>;
-  if (!userId || !me) return <div className="mx-auto max-w-4xl space-y-4 p-8" role="status" aria-label="Loading VYBE"><Skeleton className="h-10 w-40" /><Skeleton className="h-64" /><Skeleton className="h-24" /></div>;
+  if (!userId || !me) return <div className="mx-auto max-w-4xl space-y-4 p-8" role="status" aria-label="Loading VYBEE"><Skeleton className="h-10 w-40" /><Skeleton className="h-64" /><Skeleton className="h-24" /></div>;
   return <MeContext.Provider value={me}>{bare ? children : <Frame me={me}>{children}</Frame>}</MeContext.Provider>;
 }

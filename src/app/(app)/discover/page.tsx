@@ -82,7 +82,7 @@ function Discover() {
   const { catalog, live, source } = useCatalog();
   const { data } = useQuery({ queryKey: ["search", source, term], enabled: term.length > 1, queryFn: () => catalog.search(term) });
   const inGenre = g ? demoSongs.filter((s) => s.genres.includes(g)) : [];
-  const local = live ? "Apple Music" : "VYBE demo";
+  const local = live ? "Apple Music" : "VYBEE demo";
   const grid = (songs: Song[]) => <div className="grid gap-x-4 lg:grid-cols-2">{songs.map((s) => <SongRow key={s.id} song={s} queue={songs} />)}</div>;
   return (
     <>
@@ -108,7 +108,7 @@ function Discover() {
           <Guide />
           <Section title="Browse by genre">
             <div className="flex flex-wrap gap-2">{GENRES.map((x) => <button key={x.id} aria-pressed={g === x.id} onClick={() => setG(g === x.id ? null : x.id)} className="rounded-2xl px-5 py-3 font-bold transition hover:-translate-y-0.5 aria-pressed:ring-2 aria-pressed:ring-paper" style={{ background: `linear-gradient(135deg, hsl(${x.hue} 60% 38%), hsl(${x.hue + 30} 50% 18%))` }}>{x.name}</button>)}</div>
-            {g && <div className="mt-4"><h3 className="mb-1 text-sm font-bold text-fog">VYBE demo songs</h3>{grid(inGenre)}</div>}
+            {g && <div className="mt-4"><h3 className="mb-1 text-sm font-bold text-fog">VYBEE demo songs</h3>{grid(inGenre)}</div>}
           </Section>
           {g && AUDIUS_GENRE[g] ? <AudiusTrending genre={AUDIUS_GENRE[g]} title={`${genreName(g)} on Audius`} /> : <AudiusTrending />}
           <AppleShelves />

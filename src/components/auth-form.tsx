@@ -21,7 +21,7 @@ const schemas = {
 };
 const COPY = {
   login: { title: "Welcome back", sub: "Your people are probably listening right now.", cta: "Log in" },
-  signup: { title: "Join VYBE", sub: "Make an account. It takes under a minute.", cta: "Create account" },
+  signup: { title: "Join VYBEE", sub: "Make an account. It takes under a minute.", cta: "Create account" },
   forgot: { title: "Forgot password", sub: "We'll email you a link to set a new one.", cta: "Send link" },
   reset: { title: "New password", sub: "Choose something you haven't used here.", cta: "Save password" },
 };
@@ -70,7 +70,7 @@ export function AuthForm({ mode }: { mode: keyof typeof COPY }) {
           <h1 className="mt-10 text-3xl font-extrabold">{c.title}</h1>
           <p className="mt-2 text-fog">{c.sub}</p>
           {demo && <p className="mt-5 rounded-2xl border border-line bg-coal p-3 text-[13px] leading-relaxed text-fog"><b className="text-paper">Demo mode:</b> Supabase isn&apos;t configured, so this account lives only in this browser. Use a made-up password.</p>}
-          {sent ? <div className="mt-8 space-y-4"><p role="status" className="rounded-2xl bg-slab p-4">{sent}</p><LinkButton href={mode === "reset" ? "/home" : "/login"}>{mode === "reset" ? "Open VYBE" : "Back to log in"}</LinkButton></div>
+          {sent ? <div className="mt-8 space-y-4"><p role="status" className="rounded-2xl bg-slab p-4">{sent}</p><LinkButton href={mode === "reset" ? "/home" : "/login"}>{mode === "reset" ? "Open VYBEE" : "Back to log in"}</LinkButton></div>
             : mode === "reset" && !userId ? <div className="mt-8 space-y-4"><p className="text-fog">Open this page from the link in your reset email, or log in first.</p><LinkButton href="/login">Log in</LinkButton></div>
             : (
               <form onSubmit={submit} noValidate className="mt-8 space-y-4">

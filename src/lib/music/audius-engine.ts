@@ -3,7 +3,7 @@ import type { Song } from "@/lib/types";
 import { audiusStreamUrl } from "./audius-format";
 import type { Engine } from "./types";
 
-/** Plays an Audius stream in the browser's own audio element. The audio comes straight from Audius, never through VYBE. */
+/** Plays an Audius stream in the browser's own audio element. The audio comes straight from Audius, never through VYBEE. */
 export function createAudiusEngine(): Engine {
   const audio = new Audio();
   audio.preload = "auto";

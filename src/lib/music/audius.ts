@@ -29,7 +29,7 @@ export const audiusCatalog: Catalog = {
 /** This week's most played tracks, optionally within one of Audius's genres. */
 export const audiusTrending = async (genre?: string) => audiusSongs(await get<AudiusTrack[]>(audiusUrl("/tracks/trending", { time: "week", genre, limit: 24 })));
 
-/** VYBE genre ids to the genre names Audius files tracks under. */
+/** VYBEE genre ids to the genre names Audius files tracks under. */
 export const AUDIUS_GENRE: Record<string, string> = {
   alternative: "Alternative", ambient: "Ambient", classical: "Classical", electronic: "Electronic", folk: "Folk", funk: "Funk", hiphop: "Hip-Hop/Rap",
   house: "House", jazz: "Jazz", lofi: "Lo-Fi", pop: "Pop", rnb: "R&B/Soul", rock: "Rock",

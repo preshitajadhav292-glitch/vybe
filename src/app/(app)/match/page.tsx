@@ -51,7 +51,7 @@ export default function MatchPage() {
   const matches = mine && people ? people.flatMap((p) => (p.taste && p.profile.match_opt_in ? [{ person: p.profile, m: compatibility(mine.taste, p.taste) }] : [])).filter((x) => x.m.score > 0).sort((a, b) => b.m.score - a.m.score) : null;
   return (
     <>
-      <h1 className="text-3xl font-extrabold sm:text-5xl">Find Your VYBE</h1>
+      <h1 className="text-3xl font-extrabold sm:text-5xl">Find Your VYBEE</h1>
       <p className="mt-2 max-w-xl text-fog">People whose taste overlaps yours. Scores weigh artists and genres at 35% each, mood at 20% and listening hours at 10% (hours count once you both have plays).</p>
       {!me.match_opt_in ? (
         <Empty icon={<HeartHandshake />} title="Matching is off" action={<Button size="lg" loading={optIn.isPending} onClick={() => optIn.mutate(true)}>Turn on matching</Button>}>

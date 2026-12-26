@@ -1,4 +1,4 @@
-// Shared by the browser and the server: maps Apple Music API resources onto VYBE rows.
+// Shared by the browser and the server: maps Apple Music API resources onto VYBEE rows.
 import type { Album, Artist, Song } from "@/lib/types";
 import { normaliseGenres } from "./genres";
 

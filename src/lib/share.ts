@@ -23,8 +23,8 @@ function wrap(g: CanvasRenderingContext2D, text: string, x: number, y: number, m
 }
 
 /**
- * Draws a share card. It only uses artwork VYBE generates itself: Apple's terms don't allow MusicKit artwork to be used
- * apart from playback, so Apple songs get a VYBE-made cover too.
+ * Draws a share card. It only uses artwork VYBEE generates itself: Apple's terms don't allow MusicKit artwork to be used
+ * apart from playback, so Apple songs get a VYBEE-made cover too.
  */
 export function drawCard(c: HTMLCanvasElement, share: Share, format: Format) {
   const { w, h } = FORMATS[format], g = c.getContext("2d")!;
@@ -63,6 +63,6 @@ export function drawCard(c: HTMLCanvasElement, share: Share, format: Format) {
     });
     g.textAlign = "center";
   }
-  g.fillStyle = "#f5f2ff"; g.font = `900 46px ${display}`; g.fillText("VYBE", w / 2, h - (tall ? 110 : 66));
+  g.fillStyle = "#f5f2ff"; g.font = `900 46px ${display}`; g.fillText("VYBEE", w / 2, h - (tall ? 110 : 66));
   if (tall) { g.fillStyle = "#8f88a8"; g.font = `500 28px ${body}`; g.fillText("Music hits differently when it’s shared.", w / 2, h - 60); }
 }

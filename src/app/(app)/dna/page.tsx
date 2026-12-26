@@ -50,7 +50,7 @@ export default function DnaPage() {
           <Button variant="soft" onClick={() => publish.mutate(undefined)} loading={publish.isPending}><Megaphone className="size-4" />Post to feed</Button>
           {ai?.configured && <Button variant="soft" onClick={() => rewrite.mutate(undefined)} loading={rewrite.isPending}><Sparkles className="size-4" />Rewrite with AI</Button>}
         </div>
-        <p className="relative mt-4 text-xs text-paper/55">{stored.source === "ai" ? "Written by AI" : "Written by VYBE's rules"} from your favourites, {t.plays} plays, saves and ratings.</p>
+        <p className="relative mt-4 text-xs text-paper/55">{stored.source === "ai" ? "Written by AI" : "Written by VYBEE's rules"} from your favourites, {t.plays} plays, saves and ratings.</p>
       </section>
 
       <div className="mt-10 grid gap-10 lg:grid-cols-2">
@@ -65,7 +65,7 @@ export default function DnaPage() {
             <div role="img" aria-label={moods.map(([m, v]) => `${m} ${Math.round(v * 100)}%`).join(", ")} className="size-44 rounded-full" style={{ background: `conic-gradient(${cone})`, maskImage: "radial-gradient(circle, transparent 52%, black 53%)" }} />
             <ul className="space-y-1.5 text-sm">{moods.map(([m, v]) => <li key={m} className="flex items-center gap-2"><span className="size-3 rounded-full" style={{ background: `hsl(${MOOD_HUE[m]} 75% 64%)` }} /><span className="w-24 font-semibold">{m}</span><span className="text-fog">{Math.round(v * 100)}%</span></li>)}</ul>
           </div>
-          <p className="mt-3 text-xs text-fog">Estimated from the genres you play. VYBE doesn&apos;t analyse audio or lyrics.</p>
+          <p className="mt-3 text-xs text-fog">Estimated from the genres you play. VYBEE doesn&apos;t analyse audio or lyrics.</p>
         </div>
       </div>
 

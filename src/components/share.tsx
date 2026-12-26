@@ -16,7 +16,7 @@ export function ShareDialog({ share, onClose }: { share: Share; onClose: () => v
     if (!c) return;
     void document.fonts.ready.then(() => {
       drawCard(c, share, format);
-      c.toBlob((b) => b && setFile(new File([b], `vybe-${share.kind}.png`, { type: "image/png" })), "image/png");
+      c.toBlob((b) => b && setFile(new File([b], `vybee-${share.kind}.png`, { type: "image/png" })), "image/png");
     });
   }, [share, format]);
 
@@ -24,7 +24,7 @@ export function ShareDialog({ share, onClose }: { share: Share; onClose: () => v
   const copy = async () => { try { await navigator.clipboard.writeText(url); toast.success("Link copied"); } catch { toast.error("Couldn't copy. The link is " + url); } };
   const download = () => { if (!file) return; const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
   const native = async () => {
-    const data: ShareData = file && navigator.canShare?.({ files: [file] }) ? { files: [file], text: `${text} ${url}` } : { title: "VYBE", text, url };
+    const data: ShareData = file && navigator.canShare?.({ files: [file] }) ? { files: [file], text: `${text} ${url}` } : { title: "VYBEE", text, url };
     try { await navigator.share(data); } catch (e) { if ((e as Error).name !== "AbortError") toast.error(errorText(e)); }
   };
   const e = encodeURIComponent;
@@ -52,9 +52,9 @@ export function ShareDialog({ share, onClose }: { share: Share; onClose: () => v
 }
 function shareText(s: Share): { text: string; url: string } {
   const origin = typeof location === "undefined" ? "" : location.origin;
-  if (s.kind === "song") return { text: `Listening to ${s.song.title} by ${s.song.artist_name} on VYBE.`, url: s.song.url ?? `${origin}/discover?q=${encodeURIComponent(s.song.title)}` };
-  if (s.kind === "room") return { text: `Come listen with me in “${s.title}” on VYBE.`, url: `${origin}/join/${s.code}` };
+  if (s.kind === "song") return { text: `Listening to ${s.song.title} by ${s.song.artist_name} on VYBEE.`, url: s.song.url ?? `${origin}/discover?q=${encodeURIComponent(s.song.title)}` };
+  if (s.kind === "room") return { text: `Come listen with me in “${s.title}” on VYBEE.`, url: `${origin}/join/${s.code}` };
   if (s.kind === "dna") return { text: `My Music DNA: ${s.headline}.`, url: `${origin}/u/${s.username}` };
-  if (s.kind === "playlist") return { text: `“${s.title}”, a playlist on VYBE.`, url: `${origin}/playlist/${s.id}` };
-  return { text: `${s.value} ${s.label} on VYBE.`, url: origin };
+  if (s.kind === "playlist") return { text: `“${s.title}”, a playlist on VYBEE.`, url: `${origin}/playlist/${s.id}` };
+  return { text: `${s.value} ${s.label} on VYBEE.`, url: origin };
 }

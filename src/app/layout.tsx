@@ -5,7 +5,7 @@ import "./globals.css";
 import { Providers } from "@/components/providers";
 
 export const metadata: Metadata = {
-  title: { default: "VYBE · Music hits differently when it's shared", template: "%s · VYBE" },
+  title: { default: "VYBEE · Music hits differently when it's shared", template: "%s · VYBEE" },
   description: "Discover music, listen together in live rooms, and find the people who share your taste.",
 };
 export const viewport: Viewport = { themeColor: "#08070c", width: "device-width", initialScale: 1, viewportFit: "cover" };

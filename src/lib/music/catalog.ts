@@ -2,7 +2,7 @@ import type { Album, Artist, Song } from "@/lib/types";
 import { hash } from "@/lib/utils";
 
 /**
- * The VYBE demo catalogue. Every artist, album and song here is fictional, and the audio is
+ * The VYBEE demo catalogue. Every artist, album and song here is fictional, and the audio is
  * synthesised in the browser by ./synth. It exists so the product can be used and tested
  * before Apple Music credentials are configured.
  */

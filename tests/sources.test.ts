@@ -22,7 +22,7 @@ describe("YouTube details", () => {
     expect(isoDurationMs("P0D")).toBe(0);
     expect(decodeEntities("A &amp; B &#x1F3B5; &unknown;")).toBe("A & B 🎵 &unknown;");
   });
-  it("keeps only videos VYBE may play", () => {
+  it("keeps only videos VYBEE may play", () => {
     const [song] = youtubeSongs([video()]);
     expect(song).toMatchObject({ id: `youtube:${ID}`, provider: "youtube", title: "Rock & Roll 'n' more", artist_name: "Some Band", duration_ms: 185_000, artist_id: null });
     const no = [video({ status: { embeddable: false } }), video({ status: { madeForKids: true } }), video({ status: { privacyStatus: "private" } }),
@@ -44,7 +44,7 @@ describe("Audius details", () => {
     expect(audiusSongs([track({ is_stream_gated: true }), track({ access: { stream: false } }), track({ is_unlisted: true }), track({ is_delete: true }), track({ duration: 0 })])).toEqual([]);
   });
   it("names the app and repeats ids", () => {
-    expect(audiusStreamUrl("audius:D7KyD")).toBe("https://api.audius.co/v1/tracks/D7KyD/stream?app_name=VYBE");
+    expect(audiusStreamUrl("audius:D7KyD")).toBe("https://api.audius.co/v1/tracks/D7KyD/stream?app_name=VYBEE");
     expect(audiusUrl("/tracks", { id: ["a", "b"] })).toContain("id=a&id=b");
   });
 });

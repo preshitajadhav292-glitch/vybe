@@ -214,7 +214,7 @@ function RoomView() {
                 <Button variant="soft" size="lg" aria-label="Skip for everyone" onClick={() => control.mutate({ action: "skip" })}><SkipForward className="size-5 fill-current" /></Button>
               </>}
             </div>
-            <p className="mx-auto mt-3 max-w-md text-xs text-paper/60">{current.provider === "apple" ? "You play Apple Music on your own subscription, started by you. VYBE shares what's on but doesn't sync Apple audio between people."
+            <p className="mx-auto mt-3 max-w-md text-xs text-paper/60">{current.provider === "apple" ? "You play Apple Music on your own subscription, started by you. VYBEE shares what's on but doesn't sync Apple audio between people."
               : current.provider === "youtube" ? "Everyone plays the video in their own YouTube player, following the room's clock. Ads can put someone a little behind, and it pauses while this tab is hidden."
               : "Everyone who tunes in follows the room's clock, so you hear the same moment."}</p>
           </>

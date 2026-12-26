@@ -35,7 +35,7 @@ export const decodeEntities = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]
 
 /**
  * Videos that can be embedded and aren't live. "Made for Kids" videos are left out altogether: YouTube requires tracking
- * to be off for them, and VYBE records what people play.
+ * to be off for them, and VYBEE records what people play.
  */
 export const playableVideo = (v: YouTubeVideo) =>
   ID.test(v.id) && v.status?.embeddable !== false && v.status?.madeForKids !== true && v.status?.privacyStatus !== "private"

@@ -1,4 +1,4 @@
-# VYBE
+# VYBEE
 
 **Music hits differently when it's shared.** A social music discovery and shared listening web app: live rooms, chat, a shared queue, collaborative playlists, direct messages, a music-only feed, Music DNA and taste matching.
 
@@ -11,7 +11,7 @@ npm install
 npm run dev          # http://localhost:3000
 ```
 
-With no environment variables VYBE runs in **demo mode**, clearly labelled in the app:
+With no environment variables VYBEE runs in **demo mode**, clearly labelled in the app:
 
 - Data lives in your browser (`localStorage`). Sample people, rooms and posts are included.
 - Audius songs are real and need no key. YouTube needs a free key (below). A fictional catalogue of 72 songs, generated in the browser, works offline.
@@ -39,7 +39,7 @@ Password reset emails from the local stack appear at http://127.0.0.1:54324.
 2. `npx supabase link --project-ref <ref>` then `npx supabase db push`.
 3. Run `supabase/seed.sql` in the SQL editor if you want the demo songs.
 4. **Authentication → URL configuration:** set the Site URL to your domain and add `https://your-domain/**` to the redirect URLs, or confirmation and reset links will not return to the app.
-5. **Realtime → Settings:** turn off "Allow public access". VYBE uses private channels only.
+5. **Realtime → Settings:** turn off "Allow public access". VYBEE uses private channels only.
 6. Set the environment variables below.
 
 ## Environment variables
@@ -70,7 +70,7 @@ See [.env.example](.env.example).
 3. Under [Credentials](https://console.cloud.google.com/apis/credentials), create an API key. Restrict it to YouTube Data API v3. Don't restrict it by website: only the server uses it.
 4. Put `YOUTUBE_API_KEY=your-key` in `.env.local` (copy `.env.example`) and restart. On Vercel, add it as an environment variable.
 
-The free quota is [about 100 searches a day for the whole app](https://developers.google.com/youtube/v3/determine_quota_cost), so VYBE searches YouTube only when someone presses Enter or the button, remembers results for a few hours, and limits each person. Pasting a video link doesn't use a search.
+The free quota is [about 100 searches a day for the whole app](https://developers.google.com/youtube/v3/determine_quota_cost), so VYBEE searches YouTube only when someone presses Enter or the button, remembers results for a few hours, and limits each person. Pasting a video link doesn't use a search.
 
 YouTube's [developer policies](https://developers.google.com/youtube/terms/developer-policies) shape how it works here. Keep these when you change the app:
 
@@ -78,10 +78,10 @@ YouTube's [developer policies](https://developers.google.com/youtube/terms/devel
 - It pauses while the tab is hidden. There is no background playback.
 - YouTube results are listed on their own and labelled. Nothing else is mixed in.
 - Stored titles and thumbnails are fetched again after 30 days.
-- "Made for Kids" videos are left out, because VYBE records what people play.
+- "Made for Kids" videos are left out, because VYBEE records what people play.
 - The Terms and Privacy pages carry the required YouTube and Google links.
 
-Before a public launch, add YouTube's official logo from its [branding guidelines](https://developers.google.com/youtube/terms/branding-guidelines) (VYBE uses a text label), and set `NEXT_PUBLIC_CONTACT_EMAIL`.
+Before a public launch, add YouTube's official logo from its [branding guidelines](https://developers.google.com/youtube/terms/branding-guidelines) (VYBEE uses a text label), and set `NEXT_PUBLIC_CONTACT_EMAIL`.
 
 ## Apple Music setup
 
@@ -96,13 +96,13 @@ Before a public launch, add YouTube's official logo from its [branding guideline
 
 For Apple Music, read the current [Apple Developer Program License Agreement](https://developer.apple.com/support/terms/) (MusicKit section) before launching. The design assumes a careful reading:
 
-- MusicKit JS is loaded from Apple's CDN. VYBE never downloads, proxies, stores or relays audio.
+- MusicKit JS is loaded from Apple's CDN. VYBEE never downloads, proxies, stores or relays audio.
 - Each listener plays on their own subscription and presses play themselves.
 - **YouTube, Audius and demo songs follow the room clock**, each listener from their own player. I found nothing in YouTube's developer policies or Audius's API documentation that forbids this, but neither grants it in so many words. To make those sources wait for each person's tap too, change `canSync` in `src/lib/player.ts`.
 - **Apple songs are not time-synchronised between people.** The agreement says MusicKit content can't be synchronised with other content and Apple has not said that aligning separate listeners is allowed (a [developer asked](https://developer.apple.com/forums/thread/838157) and had no reply when this was built). Rooms share what's on and the queue. Ask Apple in writing before changing `canSync` in `src/lib/player.ts`.
-- Share cards use VYBE's own generated art, not Apple artwork.
+- Share cards use VYBEE's own generated art, not Apple artwork.
 - The agreement also restricts charging for, or indirectly monetising, access to Apple Music (including through ads or data collection). Get advice before adding any revenue model.
-- The Music User Token stays in the browser with MusicKit and is never sent to VYBE's database.
+- The Music User Token stays in the browser with MusicKit and is never sent to VYBEE's database.
 
 ## Architecture
 

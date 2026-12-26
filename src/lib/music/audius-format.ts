@@ -11,7 +11,7 @@ export type AudiusTrack = {
 };
 
 export function audiusUrl(path: string, params: Record<string, string | string[] | number | undefined> = {}) {
-  const q = new URLSearchParams({ app_name: "VYBE" });
+  const q = new URLSearchParams({ app_name: "VYBEE" });
   const key = process.env.NEXT_PUBLIC_AUDIUS_API_KEY;
   if (key) q.set("api_key", key);
   for (const [k, v] of Object.entries(params)) for (const x of Array.isArray(v) ? v : [v]) if (x !== undefined && x !== "") q.append(k, String(x));

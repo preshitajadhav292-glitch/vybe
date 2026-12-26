@@ -29,7 +29,7 @@ function youtube(url) {
   return { items: videos.filter((v) => u.searchParams.get("id").split(",").includes(v.id)) };
 }
 
-/** A stand-in for YouTube's IFrame API with the parts VYBE uses. */
+/** A stand-in for YouTube's IFrame API with the parts VYBEE uses. */
 const iframeApi = `window.YT = { Player: function (el, opts) {
   const box = document.createElement("div"); box.id = "fake-yt"; box.style.cssText = "width:100%;height:100%;background:#511;color:#fff;display:grid;place-items:center"; box.textContent = "test video"; el.replaceWith(box);
   let state = -1, t = 0, timer = 0;

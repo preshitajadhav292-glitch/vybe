@@ -53,7 +53,7 @@ export function createYouTubeEngine(): Engine {
 
   async function create(song: Song, startSeconds: number) {
     const YT = await loadApi();
-    if (!host?.isConnected) throw new Error("Open VYBE's main screen to play this video.");
+    if (!host?.isConnected) throw new Error("Open VYBEE's main screen to play this video.");
     player?.destroy();
     frame = host;
     const mount = document.createElement("div");

@@ -36,7 +36,7 @@ function FreeSources() {
             <li>Open the <a className="text-vio-soft underline" href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud Console</a> and create a project.</li>
             <li>Switch on the <a className="text-vio-soft underline" href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a>.</li>
             <li>Under <a className="text-vio-soft underline" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a>, create an API key and restrict it to that API.</li>
-            <li>Put <code>YOUTUBE_API_KEY=your-key</code> in the server&apos;s <code>.env.local</code> file and restart VYBE.</li>
+            <li>Put <code>YOUTUBE_API_KEY=your-key</code> in the server&apos;s <code>.env.local</code> file and restart VYBEE.</li>
           </ol>
         </div>
       )}
@@ -63,7 +63,7 @@ function AppleCard() {
           : <Button onClick={() => connect.mutate(undefined)} loading={connect.isPending} disabled={!apple?.configured}>Connect</Button>}
       </div>
       {apple?.problem && <p role="status" className="mt-3 rounded-2xl bg-slab p-3 text-sm text-fog">{apple.problem} {!apple.configured && "Apple Music is optional and needs a paid developer membership. Setup steps are in the README."}</p>}
-      <p className="mt-3 text-xs leading-relaxed text-fog">Sign-in happens on Apple&apos;s own screen. VYBE never sees your password, and your Apple Music token stays in this browser.</p>
+      <p className="mt-3 text-xs leading-relaxed text-fog">Sign-in happens on Apple&apos;s own screen. VYBEE never sees your password, and your Apple Music token stays in this browser.</p>
     </div>
   );
 }
@@ -132,7 +132,7 @@ export default function Settings() {
         <p className="mt-2 text-xs text-fog">Your name, username and photo are always visible so people can find and invite you. With “Followers”, new followers need your approval.</p>
         <div className="mt-3 divide-y divide-line">
           <Toggle label="Share listening activity" hint="Show what you're playing and record your history." checked={me.show_listening} onChange={(v) => privacy.mutate({ show_listening: v })} />
-          <Toggle label="Find Your VYBE matching" hint="Let other opted-in people see your taste summary." checked={me.match_opt_in} onChange={(v) => privacy.mutate({ match_opt_in: v })} />
+          <Toggle label="Find Your VYBEE matching" hint="Let other opted-in people see your taste summary." checked={me.match_opt_in} onChange={(v) => privacy.mutate({ match_opt_in: v })} />
         </div>
         <h3 className="mt-5 text-sm font-semibold">Blocked people</h3>
         {!blocked ? <Loading rows={1} /> : !blocked.length ? <p className="text-sm text-fog">Nobody.</p> : blocked.map((p) => <div key={p.id} className="flex items-center gap-3 py-2"><Avatar profile={p} size={32} /><span className="flex-1">{p.display_name}</span><Button size="sm" variant="soft" onClick={() => unblock.mutate(p.id)}>Unblock</Button></div>)}

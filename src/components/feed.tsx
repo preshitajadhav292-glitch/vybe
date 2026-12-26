@@ -39,7 +39,7 @@ export function SongPicker({ onPick, label = "Search for a song" }: { onPick: (s
         <div className="mt-2 max-h-72 overflow-y-auto">
           {heading("YouTube")}<YouTubeResults term={term} submitted={submitted}>{rows}</YouTubeResults>
           {heading("Audius")}<AudiusResults term={term}>{(songs) => rows(songs)}</AudiusResults>
-          {!!data?.songs.length && <>{heading(source === "apple" ? "Apple Music" : "VYBE demo songs")}{rows(data.songs)}</>}
+          {!!data?.songs.length && <>{heading(source === "apple" ? "Apple Music" : "VYBEE demo songs")}{rows(data.songs)}</>}
         </div>
       )}
     </div>

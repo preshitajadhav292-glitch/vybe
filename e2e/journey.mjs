@@ -128,7 +128,7 @@ await step("playlist: create, add, reorder, share card", async () => {
   await a.getByRole("button", { name: "Share", exact: true }).click(); await a.getByLabel("Preview of your share card").waitFor(); await a.waitForTimeout(600); await shot(a, "04-share"); await a.keyboard.press("Escape");
 });
 await step("Music DNA", async () => { await a.goto(`${base}/dna`); await a.getByRole("heading", { name: "Favourite genres" }).waitFor(); await a.waitForTimeout(900); await shot(a, "05-dna"); });
-await step("Find Your VYBE", async () => { await a.goto(`${base}/match`); await a.getByRole("button", { name: "Turn on matching" }).click(); await a.getByText("Matching is on").waitFor(); await a.waitForTimeout(2500); await shot(a, "06-match"); });
+await step("Find Your VYBEE", async () => { await a.goto(`${base}/match`); await a.getByRole("button", { name: "Turn on matching" }).click(); await a.getByText("Matching is on").waitFor(); await a.waitForTimeout(2500); await shot(a, "06-match"); });
 await step("discover search", async () => { await a.goto(`${base}/discover`); await shot(a, "07-discover"); await a.getByLabel("Search music").fill("halcyon"); await a.getByText("Low Tide").first().waitFor(); });
 await step("Audius results appear as you type and play", async () => {
   await a.goto(`${base}/discover`); await a.getByLabel("Search music").fill("harbour");

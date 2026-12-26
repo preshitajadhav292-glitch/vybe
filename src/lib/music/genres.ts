@@ -32,7 +32,7 @@ const APPLE: [RegExp, string][] = [
   [/afro/i, "afrobeats"], [/funk|disco/i, "funk"], [/folk|singer|country|americana/i, "folk"], [/rock|metal|punk/i, "rock"], [/classical|orchestra|soundtrack/i, "classical"],
   [/pop|bollywood|latin|k-?pop/i, "pop"],
 ];
-/** Maps free-text provider genres ("Hip-Hop/Rap") onto VYBE's genre ids. */
+/** Maps free-text provider genres ("Hip-Hop/Rap") onto VYBEE's genre ids. */
 export function normaliseGenres(names: string[]): string[] {
   const out = new Set<string>();
   for (const n of names) for (const [re, id] of APPLE) if (re.test(n)) { out.add(id); break; }

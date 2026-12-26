@@ -292,7 +292,7 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
     s.follows.push({ follower_id: host, following_id: id, status: "accepted", created_at: now() });
     s.conversations.push({ id: conv, last_message_at: now(), created_at: now() });
     s.conversation_members.push({ conversation_id: conv, user_id: id, last_read_at: new Date(0).toISOString() }, { conversation_id: conv, user_id: host, last_read_at: now() });
-    const m = msg({ conversation_id: conv, author_id: host, body: "Welcome to VYBE. I'm a sample listener, so I won't reply, but everything here works. Try reacting to this.", song_id: "demo:saffron-kaur-night-bus-to-bandra" });
+    const m = msg({ conversation_id: conv, author_id: host, body: "Welcome to VYBEE. I'm a sample listener, so I won't reply, but everything here works. Try reacting to this.", song_id: "demo:saffron-kaur-night-bus-to-bandra" });
     s.messages.push(m);
     notify(s, id, host, "follow", {});
     notify(s, id, alex, "room_invite", { room_id: uid("roomlate"), title: "Late night, lights low", code: hash(uid("roomlate")).toString(36).toUpperCase().slice(0, 7) });

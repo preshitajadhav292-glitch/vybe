@@ -13,5 +13,5 @@ export function LegalPage({ title, children }: { title: string; children: React.
 /** Set NEXT_PUBLIC_CONTACT_EMAIL before inviting people, so they have a way to reach you. */
 export function Contact() {
   const email = process.env.NEXT_PUBLIC_CONTACT_EMAIL;
-  return email ? <a href={`mailto:${email}`}>{email}</a> : <>the person who runs this copy of VYBE</>;
+  return email ? <a href={`mailto:${email}`}>{email}</a> : <>the person who runs this copy of VYBEE</>;
 }
