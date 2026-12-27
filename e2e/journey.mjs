@@ -253,7 +253,7 @@ if (!separate) await step("sample people are marked, and one broken post doesn't
   await a.getByRole("button", { name: "Everyone", exact: true }).click(); await a.locator("article").getByText("Sample", { exact: true }).first().waitFor();
   await a.evaluate(() => { const s = JSON.parse(localStorage.getItem("vybe.demo.v1")); s.social_posts.sort((x, y) => y.created_at.localeCompare(x.created_at))[0].payload = null; localStorage.setItem("vybe.demo.v1", JSON.stringify(s)); });
   const before = errors.length; await a.goto(`${base}/home`); await a.getByRole("button", { name: "Everyone", exact: true }).click();
-  await a.getByText("This post stopped working").waitFor(); if (await a.locator("article").count() < 3) throw new Error("the rest of the feed is gone");
+  await a.getByText("This post stopped working").waitFor(); await a.locator("article").nth(2).waitFor(); // the other posts can arrive a moment later
   await a.getByText("This post stopped working").scrollIntoViewIfNeeded(); await shot(a, "16-contained"); errors.length = before; // the crash was on purpose
 });
 await step("sign out and back in", async () => {
