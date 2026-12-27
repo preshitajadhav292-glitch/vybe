@@ -36,9 +36,9 @@ Sign-up and password reset emails from the local stack appear at http://127.0.0.
 ### Hosted
 
 1. Create a project at supabase.com.
-2. `npx supabase link --project-ref <ref>` then `npx supabase db push`.
-3. Run `supabase/seed.sql` in the SQL editor if you want the demo songs.
-4. **Authentication → URL configuration:** set the Site URL to your domain and add `https://your-domain/**` to the redirect URLs, or confirmation and reset links will not return to the app.
+2. `npx supabase login`, then `npx supabase link --project-ref <ref>`.
+3. `npx supabase db push --remote --include-seed` creates the tables and adds the demo songs. Without `--remote` the command uses the database on your own machine.
+4. **Authentication → URL configuration:** set the Site URL to your domain and add `https://your-domain/**` to the redirect URLs, or confirmation and reset links will not return to the app. Under **Sign In / Providers → Email**, set the minimum password length to 8.
 5. **Realtime → Settings:** turn off "Allow public access". VYBEE uses private channels only.
 6. Set the environment variables below.
 
