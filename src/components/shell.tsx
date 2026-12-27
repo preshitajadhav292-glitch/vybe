@@ -10,6 +10,8 @@ import { ensureSongs, useLive } from "@/lib/data";
 import { playerHooks, usePlayer } from "@/lib/player";
 import { cn, cssHeight } from "@/lib/utils";
 import { Avatar, Bars } from "./art";
+import { Contained } from "./contained";
+import { LoadTrouble } from "./load-trouble";
 import { PlayerBar } from "./player-bar";
 import { YouTubeDock } from "./youtube-dock";
 import { MeContext, useSession, type Me } from "./providers";
@@ -31,10 +33,7 @@ const barHeight = cssHeight("--bar-h");
 function useBadges(userId: string) {
   const activity = useQuery({ queryKey: ["notifications", "unread"], queryFn: async () => (await db().list("notifications", { eq: { user_id: userId }, isNull: ["read_at"], limit: 100 })).length }).data ?? 0;
   const messages = useQuery({ queryKey: ["conversations", "unread"], queryFn: async () => {
-    const mine = await db().list("conversation_members", { eq: { user_id: userId } });
-    const convs = await db().list("conversations", { in: { id: mine.map((m) => m.conversation_id) } });
-    const read = new Map(mine.map((m) => [m.conversation_id, m.last_read_at]));
-    return convs.filter((c) => Date.parse(c.last_message_at) > Date.parse(read.get(c.id)!)).length;
+    return (await db().rpc("inbox", {})).filter((c) => Date.parse(c.last_message_at) > Date.parse(c.last_read_at)).length;
   } }).data ?? 0;
   return { "/activity": activity, "/messages": messages } as Record<string, number>;
 }
@@ -109,10 +108,10 @@ function Frame({ me, children }: { me: Me; children: React.ReactNode }) {
         <Link href="/profile" aria-label="Your profile"><Avatar profile={me} size={32} /></Link>
       </header>
       <motion.main id="main" key={path.split("/")[1]} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28 }}
-        className="mx-auto w-full max-w-[1320px] px-4 pt-6 pb-[calc(14rem+var(--dock-h,0px))] sm:px-8 lg:pb-[calc(10rem+var(--dock-h,0px))]">{children}</motion.main>
-      <YouTubeDock />
+        className="mx-auto w-full max-w-[1320px] px-4 pt-6 pb-[calc(14rem+var(--dock-h,0px))] sm:px-8 lg:pb-[calc(10rem+var(--dock-h,0px))]"><LoadTrouble />{children}</motion.main>
+      <Contained name="The video player"><YouTubeDock /></Contained>
       <div ref={barHeight} className="pointer-events-none fixed inset-x-0 bottom-0 z-40">
-        <PlayerBar />
+        <Contained name="The player"><PlayerBar /></Contained>
         <nav aria-label="Mobile" className="pointer-events-auto grid grid-cols-5 border-t border-line bg-ink pb-[env(safe-area-inset-bottom)] lg:hidden">
           {[NAV[0], NAV[1], NAV[2], NAV[6]].map(({ href, label, icon: Icon }) => (
             <Link key={href} href={href} aria-current={path.startsWith(href) ? "page" : undefined} className={cn("relative flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold", path.startsWith(href) ? "text-vio-soft" : "text-fog")}>

@@ -31,4 +31,9 @@ describe("music intelligence", () => {
     const now = new Date("2026-03-10T12:00:00"), at = (d: number) => ({ song_id: demoSongs[0].id, listened_ms: 60000, played_at: new Date(now.getTime() - d * 86400000).toISOString() });
     expect(stats([at(0), at(1), at(2), at(5)], demoSongs, now).streak).toBe(3);
   });
+  it("never learns your taste from YouTube", () => {
+    const video = { ...demoSongs[0], id: "youtube:abcdefghijk", provider: "youtube" as const, artist_name: "Some Channel" }, played_at = new Date().toISOString();
+    const listened = buildTaste({ plays: [{ song_id: video.id, played_at, listened_ms: 60000 }], saved: [video.id], liked: [video.id], songs: [video], genres: ["jazz"], artists: [] });
+    expect(listened).toEqual(buildTaste({ plays: [], saved: [], songs: [], genres: ["jazz"], artists: [] }));
+  });
 });

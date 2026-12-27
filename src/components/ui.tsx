@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 export const button = cva("inline-flex shrink-0 items-center justify-center gap-2 rounded-full font-semibold transition active:scale-[0.97] disabled:opacity-45 disabled:active:scale-100", {
   variants: {
-    variant: { primary: "bg-vio text-white hover:bg-[#9d74fb] shadow-[0_8px_30px_-10px_#8b5cf6]", light: "bg-paper text-ink hover:bg-white", soft: "bg-raise text-paper hover:bg-line", ghost: "text-fog hover:bg-raise hover:text-paper", danger: "bg-rose/15 text-rose hover:bg-rose/25" },
+    variant: { primary: "bg-vio text-white hover:bg-[#7a45ec] shadow-[0_8px_30px_-10px_#8452f3]", light: "bg-paper text-ink hover:bg-white", soft: "bg-raise text-paper hover:bg-line", ghost: "text-fog hover:bg-raise hover:text-paper", danger: "bg-rose/15 text-rose hover:bg-rose/25" },
     size: { sm: "h-8 px-3 text-[13px]", md: "h-10 px-5 text-sm", lg: "h-12 px-7 text-base" },
   },
   defaultVariants: { variant: "primary", size: "md" },

@@ -22,7 +22,7 @@ export default function Privacy() {
         <li>If the AI guide is switched on, your question and a summary of your taste are sent to Anthropic. YouTube data is not.</li>
       </ul>
       <h2>Your choices</h2>
-      <p>In Settings you can change who sees your music, stop recording what you play, and leave matching. To get a copy of your data or have your account deleted, contact <Contact />. Deletion requests are completed within 7 days.</p>
+      <p>In Settings you can change who sees your music, stop recording what you play, and leave matching. You can also delete your account there, which removes it and everything you made at once. To get a copy of your data, contact <Contact />.</p>
     </LegalPage>
   );
 }

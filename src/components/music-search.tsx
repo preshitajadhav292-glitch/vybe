@@ -10,6 +10,7 @@ import { youtubeLookup, youtubeSearch } from "@/lib/music/youtube";
 import { parseVideoLink } from "@/lib/music/youtube-format";
 import type { Artist, Song } from "@/lib/types";
 import { errorText } from "@/lib/utils";
+import { OWN_RETRY } from "./load-trouble";
 import { Rail, SongTile } from "./songs";
 import { Button, Loading, Section, Skeleton } from "./ui";
 
@@ -23,7 +24,7 @@ export function YouTubeResults({ term, submitted, children }: { term: string; su
   const configured = useYouTube(), [clicked, setClicked] = useState("");
   const link = parseVideoLink(term), asked = !!link || clicked === term || submitted === term;
   const { data, error, refetch } = useQuery({
-    queryKey: ["youtube", link ?? term.toLowerCase()], enabled: !!configured && asked && term.length > 1, staleTime: 3_600_000, gcTime: 3_600_000, retry: false, refetchOnReconnect: false,
+    queryKey: ["youtube", link ?? term.toLowerCase()], enabled: !!configured && asked && term.length > 1, staleTime: 3_600_000, gcTime: 3_600_000, retry: false, refetchOnReconnect: false, meta: OWN_RETRY,
     queryFn: () => (link ? youtubeLookup([link]) : youtubeSearch(term)),
   });
   if (configured === undefined) return <Note>Checking YouTube…</Note>;
@@ -36,7 +37,7 @@ export function YouTubeResults({ term, submitted, children }: { term: string; su
 }
 
 export function AudiusResults({ term, children }: { term: string; children: (songs: Song[], artists: Artist[]) => React.ReactNode }) {
-  const { data, error, refetch } = useQuery({ queryKey: ["search", "audius", term], enabled: term.length > 1, staleTime: 300_000, queryFn: () => audiusCatalog.search(term) });
+  const { data, error, refetch } = useQuery({ queryKey: ["search", "audius", term], enabled: term.length > 1, staleTime: 300_000, meta: OWN_RETRY, queryFn: () => audiusCatalog.search(term) });
   if (error) return <div role="alert" className="py-2 text-sm text-rose">{errorText(error)} <button type="button" className="underline" onClick={() => refetch()}>Try again</button></div>;
   if (!data) return <Loading rows={2} />;
   if (!data.songs.length && !data.artists.length) return <Note>Nothing on Audius for “{term}”.</Note>;
@@ -44,7 +45,7 @@ export function AudiusResults({ term, children }: { term: string; children: (son
 }
 
 export function AudiusTrending({ genre, title = "Trending on Audius" }: { genre?: string; title?: string }) {
-  const { data, error, refetch } = useQuery({ queryKey: ["audius-trending", genre ?? "all"], staleTime: 600_000, queryFn: () => audiusTrending(genre) });
+  const { data, error, refetch } = useQuery({ queryKey: ["audius-trending", genre ?? "all"], staleTime: 600_000, meta: OWN_RETRY, queryFn: () => audiusTrending(genre) });
   if (data && !data.length) return null;
   return (
     <Section title={title} hint="Full songs by independent artists, free to play.">

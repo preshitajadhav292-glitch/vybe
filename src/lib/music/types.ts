@@ -16,6 +16,8 @@ export interface Engine {
   playing?(): boolean | null;
   /** A problem the player reported after loading, in words a listener can act on. */
   fault?(): string | null;
+  /** True when that problem is the song itself (removed, or not allowed here), so trying again won't help. */
+  unplayable?(): boolean;
 }
 export interface Catalog {
   search(term: string): Promise<SearchResults>;

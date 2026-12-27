@@ -11,7 +11,10 @@ const normalise = (m: Map<string, number>, keep: number) => {
  * Turns metadata into a taste summary. Inputs are what people chose, played, saved and rated. No audio or lyrics are analysed:
  * moods come from a genre-to-mood table, which is a rough prior and is described that way in the UI.
  */
-export function buildTaste({ plays, saved, liked = [], disliked = [], songs, genres, artists }: Input): Taste {
+export function buildTaste({ songs, genres, artists, ...from }: Input): Taste {
+  // YouTube's rules don't allow building a profile of someone from its data, so those songs never count.
+  const counts = (id: string) => !id.startsWith("youtube:");
+  const plays = from.plays.filter((p) => counts(p.song_id)), saved = from.saved.filter(counts), liked = from.liked?.filter(counts) ?? [], disliked = from.disliked?.filter(counts) ?? [];
   const byId = new Map(songs.map((s) => [s.id, s]));
   const g = new Map<string, number>(), a = new Map<string, number>(), hours = Array<number>(24).fill(0);
   const add = (m: Map<string, number>, k: string, v: number) => m.set(k, (m.get(k) ?? 0) + v);

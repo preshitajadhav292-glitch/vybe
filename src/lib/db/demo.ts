@@ -1,8 +1,9 @@
 // The in-browser backend used when Supabase isn't configured. It keeps data in localStorage and syncs open tabs with
 // BroadcastChannel, mirroring the rules in supabase/migrations closely enough to try every feature. It is not a security boundary.
-import type { TableName, Tables, Room, QueueItem, Profile, Participant } from "@/lib/types";
+import type { Message, TableName, Tables, Room, QueueItem, Profile, Participant } from "@/lib/types";
 import type { Auth, Change, ChannelHandlers, ChannelStatus, Db, Query, RpcMap } from "./types";
 import { msg, seedStore, uid, type Store } from "./demo-seed";
+import { EMOJI, REACTIONS } from "@/lib/reactions";
 import { hash } from "@/lib/utils";
 
 const KEY = "vybe.demo.v1", SESSION = "vybe.demo.user";
@@ -58,9 +59,11 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
   });
   const publish = (topic: string, c: Change) => { const m: BusMessage = { kind: "change", topic, data: c, from: tab }; deliver(m); bus.post(m); };
   const topics = (s: Store, { table, row }: Change): string[] => {
-    const where = (m?: Row) => (m?.room_id ? [`room:${m.room_id}`] : m?.conversation_id ? [`dm:${m.conversation_id}`] : []);
-    if (table === "listening_rooms") return [`room:${row.id}`];
-    if (table === "room_participants" || table === "room_queue") return [`room:${row.room_id}`];
+    const live = (id: unknown) => { const r = s.listening_rooms.find((x) => x.id === id); return r ? [`room:${r.id}:${r.live_epoch ?? 0}`] : []; };
+    const where = (m?: Row) => (m?.room_id ? live(m.room_id) : m?.conversation_id ? [`dm:${m.conversation_id}`] : []);
+    if (table === "listening_rooms") return live(row.id);
+    if (table === "room_participants" && row.left_epoch !== undefined) return [`room:${row.room_id}:${row.left_epoch}`]; // people still on the channel the room just left
+    if (table === "room_participants" || table === "room_queue") return live(row.room_id);
     if (table === "messages") return where(row).concat(row.conversation_id ? s.conversation_members.filter((c) => c.conversation_id === row.conversation_id).map((c) => `user:${c.user_id}`) : []);
     if (table === "message_reactions") return where(s.messages.find((x) => x.id === row.message_id) as unknown as Row);
     if (table === "notifications") return [`user:${row.user_id}`];
@@ -127,8 +130,13 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
     const l = LIMITS[t]; if (!l) return; const [who, when, max, secs] = l, since = Date.now() - secs * 1000;
     if (rows(s, t).filter((x) => x[who] === r[who] && Date.parse(x[when] as string) > since).length >= max) err("You're doing that too fast. Try again in a moment.");
   };
+  const ONCE = ["follow", "follow_request", "follow_accepted", "like", "playlist_invite"];
   const notify = (s: Store, target: string, actor: string, type: string, data: Record<string, string>) => {
     if (target === actor || blocked(s, target, actor)) return;
+    // The same news once a day, and at most 20 an hour from one person to another.
+    const sent = s.notifications.filter((n) => n.user_id === target && n.actor_id === actor), within = (n: { created_at: string }, ms: number) => Date.now() - Date.parse(n.created_at) < ms;
+    if (sent.filter((n) => within(n, 3_600_000)).length >= 20) return;
+    if (ONCE.includes(type) && sent.some((n) => n.type === type && within(n, 86_400_000) && n.data.post_id === data.post_id && n.data.playlist_id === data.playlist_id)) return;
     const n = { id: crypto.randomUUID(), user_id: target, actor_id: actor, type, data, read_at: null, created_at: now() };
     s.notifications.push(n); emit("notifications", "INSERT", n);
   };
@@ -165,6 +173,7 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
     if (t === "playlist_songs" || t === "room_queue") row.position ??= Date.now();
     if (t === "playlists") row.updated_at ??= now();
     allow(s, t, row);
+    if ((t === "message_reactions" && !EMOJI.includes(row.emoji as string)) || (t === "post_likes" && !REACTIONS.includes(row.emoji as string))) err("Pick one of VYBEE's reactions.");
     if (PK[t] && rows(s, t).some((x) => PK[t]!.every((k) => x[k] === row[k]))) err("That already exists.");
     rateLimit(s, t, row); rows(s, t).push(row); added(s, t, row); emit(t, "INSERT", row);
   }
@@ -178,50 +187,88 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
       : { current_item_id: null, current_song_id: null, is_playing: false, started_at: null, paused_ms: 0 });
     if (q) { q.status = "playing"; emit("room_queue", "UPDATE", q); }
   }
+  const WEEK = 7 * 86400_000, code = () => crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase();
+  const valid = (i: { created_at: string; expires_at?: string }) => Date.parse(i.expires_at ?? i.created_at) + (i.expires_at ? 0 : WEEK) > Date.now(); // demo data saved before invites expired has no date
+  const renewInvite = (s: Store, room: string) => Object.assign(s.room_invites.find((i) => i.room_id === room)!, { code: code(), created_at: now(), expires_at: new Date(Date.now() + WEEK).toISOString() }).code;
+  const tries = (s: Store, u: string) => (s.invite_tries_demo ?? []).filter((t) => t.user_id === u && t.at > Date.now() - 600_000);
+  const checkTries = (s: Store, u: string) => { if (tries(s, u).length >= 10) err("Too many wrong invite codes. Try again in 10 minutes."); };
+  const wrongInvite = (s: Store, u: string, c: string) => { s.invite_tries_demo = [...tries(s, u).filter((t) => t.code !== c.toUpperCase()), { user_id: u, code: c.toUpperCase(), at: Date.now() }]; };
+  /** Takes someone out of a room. Removing them, or leaving a private room, moves everyone else to a new live channel. */
+  const takeOut = (s: Store, room: string, index: number, removed: boolean) => {
+    const [gone] = s.room_participants.splice(index, 1), r = s.listening_rooms.find((x) => x.id === room)!;
+    emit("room_participants", "DELETE", { ...gone, left_epoch: r.live_epoch ?? 0 }); members(s, room);
+    if (removed || r.is_private) r.live_epoch = (r.live_epoch ?? 0) + 1;
+  };
+  const MISSING = 120_000, EMPTY = 3_600_000, since = (t: string) => Date.now() - Date.parse(t);
+  /** Sample listeners never go away, so only rooms opened by a real account are handed on or closed. */
+  const real = (s: Store, id: string) => (s as Store & { accounts: Account[] }).accounts.some((a) => a.id === id);
+  const closeEmptyRooms = (s: Store) => s.listening_rooms.filter((r) => !r.ended_at && real(s, r.host_id) && since(r.last_active_at) > EMPTY).forEach((r) => { r.ended_at = now(); r.is_playing = false; emit("listening_rooms", "UPDATE", r); });
+  function replaceMissingHost(s: Store, r: Room) {
+    const here = s.room_participants.filter((p) => p.room_id === r.id), host = here.find((p) => p.user_id === r.host_id);
+    if (!real(s, r.host_id) || (host && since(host.last_seen_at) < MISSING)) return;
+    const heir = firstInLine(here.filter((p) => p !== host && since(p.last_seen_at) < MISSING)); if (!heir) return;
+    if (host) { host.role = "moderator"; emit("room_participants", "UPDATE", host); }
+    heir.role = "host"; r.host_id = heir.user_id; emit("room_participants", "UPDATE", heir); emit("listening_rooms", "UPDATE", r);
+  }
+  const RANK = { host: 0, moderator: 1, listener: 2 };
+  const firstInLine = (list: Participant[]): Participant | undefined => [...list].sort((a, b) => Number(since(a.last_seen_at) > MISSING) - Number(since(b.last_seen_at) > MISSING) || RANK[a.role] - RANK[b.role] || a.joined_at.localeCompare(b.joined_at))[0];
   const user = () => me() ?? err("Sign in first");
   const rpc: { [R in keyof RpcMap]: (s: Store, a: RpcMap[R][0]) => RpcMap[R][1] } = {
     username_available: (s, { name }) => /^[a-z0-9_]{3,20}$/.test(name.toLowerCase()) && !s.profiles.some((p) => p.username === name.toLowerCase()),
     create_room(s, a) {
       const host = user(), id = crypto.randomUUID();
+      closeEmptyRooms(s);
       const r: Room = { id, host_id: host, title: a.p_title.trim() || err("Give your room a name."), description: a.p_description.trim(), is_private: a.p_private, queue_mode: a.p_queue_mode, hue: a.p_hue,
-        current_item_id: null, current_song_id: null, is_playing: false, started_at: null, paused_ms: 0, member_count: 1, last_active_at: now(), ended_at: null, created_at: now() };
+        current_item_id: null, current_song_id: null, is_playing: false, started_at: null, paused_ms: 0, member_count: 1, live_epoch: 0, last_active_at: now(), ended_at: null, created_at: now() };
       s.listening_rooms.push(r);
-      s.room_invites.push({ room_id: id, code: crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase(), created_at: now() });
+      s.room_invites.push({ room_id: id, code: code(), created_at: now(), expires_at: new Date(Date.now() + WEEK).toISOString() });
       s.room_participants.push({ room_id: id, user_id: host, role: "host", muted: false, joined_at: now(), last_seen_at: now() });
       if (a.p_song) rpc.room_add_song(s, { p_room: id, p_song: a.p_song });
       return id;
     },
     room_by_invite(s, { p_code }) {
-      const i = s.room_invites.find((x) => x.code === p_code.toUpperCase()), r = s.listening_rooms.find((x) => x.id === i?.room_id && !x.ended_at);
+      const u = user(); checkTries(s, u);
+      const i = s.room_invites.find((x) => x.code === p_code.toUpperCase() && valid(x)), r = s.listening_rooms.find((x) => x.id === i?.room_id && !x.ended_at);
+      if (!r) wrongInvite(s, u, p_code);
       return r ? { id: r.id, title: r.title, description: r.description, hue: r.hue, member_count: r.member_count, host: s.profiles.find((p) => p.id === r.host_id)!.display_name } : null;
     },
     join_room(s, { p_room, p_code }) {
+      closeEmptyRooms(s);
       const u = user(), r = liveRoom(s, p_room);
       if (s.room_bans_demo?.includes(p_room + u) || blocked(s, r.host_id, u)) err("You can't join this room.");
       const here = s.room_participants.find((p) => p.room_id === p_room && p.user_id === u);
-      if (here) { here.last_seen_at = now(); return; }
-      if (r.is_private && r.host_id !== u && !s.room_invites.some((i) => i.room_id === p_room && i.code === p_code?.toUpperCase())) err("You need an invitation to join this room.");
+      if (here) { here.last_seen_at = r.last_active_at = now(); replaceMissingHost(s, r); return true; }
+      if (r.is_private && r.host_id !== u) {
+        if (!p_code) return false;
+        checkTries(s, u);
+        if (!s.room_invites.some((i) => i.room_id === p_room && i.code === p_code.toUpperCase() && valid(i))) { wrongInvite(s, u, p_code); return false; }
+      }
       const p: Participant = { room_id: p_room, user_id: u, role: r.host_id === u ? "host" : "listener", muted: false, joined_at: now(), last_seen_at: now() };
       s.room_participants.push(p); members(s, p_room); emit("room_participants", "INSERT", p);
+      r.last_active_at = now(); replaceMissingHost(s, r);
+      return true;
+    },
+    reset_room_invite(s, { p_room }) {
+      if ((role(s, p_room) ?? "listener") === "listener") err("Only the host and moderators can make a new invite link.");
+      return renewInvite(s, p_room);
     },
     leave_room(s, { p_room }) {
       const u = user(), i = s.room_participants.findIndex((p) => p.room_id === p_room && p.user_id === u); if (i < 0) return;
-      emit("room_participants", "DELETE", s.room_participants.splice(i, 1)[0]); members(s, p_room);
+      takeOut(s, p_room, i, false);
       const r = s.listening_rooms.find((x) => x.id === p_room)!; if (r.host_id !== u) return;
-      const rank = { host: 0, moderator: 1, listener: 2 };
-      const heir = s.room_participants.filter((p) => p.room_id === p_room).sort((a, b) => rank[a.role] - rank[b.role] || a.joined_at.localeCompare(b.joined_at))[0];
+      const heir = firstInLine(s.room_participants.filter((p) => p.room_id === p_room));
       if (heir) { heir.role = "host"; r.host_id = heir.user_id; emit("room_participants", "UPDATE", heir); } else { r.ended_at = now(); r.is_playing = false; }
       emit("listening_rooms", "UPDATE", r);
     },
     end_room(s, { p_room }) { const r = liveRoom(s, p_room); if (r.host_id !== user()) err("Only the host can end this room."); r.ended_at = now(); r.is_playing = false; emit("listening_rooms", "UPDATE", r); },
     room_heartbeat(s, { p_room }) {
       const p = s.room_participants.find((x) => x.room_id === p_room && x.user_id === user()); if (!p) return;
-      p.last_seen_at = now(); const r = s.listening_rooms.find((x) => x.id === p_room); if (r) r.last_active_at = now();
+      p.last_seen_at = now(); const r = s.listening_rooms.find((x) => x.id === p_room); if (r) { r.last_active_at = now(); if (!r.ended_at) replaceMissingHost(s, r); }
     },
     room_add_song(s, { p_room, p_song }) {
       const u = user(), mineRole = role(s, p_room) ?? err("Join the room first."), r = liveRoom(s, p_room);
       if (s.room_queue.some((q) => q.room_id === p_room && q.song_id === p_song && (q.status === "queued" || q.status === "suggested"))) err("That song is already in line.");
-      const q: QueueItem = { id: crypto.randomUUID(), room_id: p_room, song_id: p_song, added_by: u, status: r.queue_mode === "open" || mineRole !== "listener" ? "queued" : "suggested", position: Date.now(), vote_count: 0, created_at: now() };
+      const q: QueueItem = { id: crypto.randomUUID(), room_id: p_room, song_id: p_song, added_by: u, status: r.queue_mode === "open" || mineRole !== "listener" ? "queued" : "suggested", position: Date.now(), vote_count: 0, unplayable_for: [], created_at: now() };
       s.room_queue.push(q); emit("room_queue", "INSERT", q);
       if (q.status === "queued" && !r.current_item_id) { playNext(s, r); emit("listening_rooms", "UPDATE", r); }
       return q.id;
@@ -234,6 +281,13 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
         const dur = s.songs.find((x) => x.id === r.current_song_id)?.duration_ms ?? 0;
         if (r.current_item_id !== p_item || !r.is_playing || pos < dur - 1500) return;
         playNext(s, r); emit("listening_rooms", "UPDATE", r); return;
+      }
+      if (p_action === "unplayable") {
+        const u = user(), q = s.room_queue.find((x) => x.id === p_item); if (!q || r.current_item_id !== p_item) return;
+        const reports = (q.unplayable_for = [...new Set([...(q.unplayable_for ?? []), u])]);
+        const people = s.room_participants.filter((p) => p.room_id === p_room && (since(p.last_seen_at) < MISSING || p.user_id === u));
+        if (mineRole !== "listener" || people.filter((p) => reports.includes(p.user_id)).length * 2 >= people.length) { playNext(s, r); emit("listening_rooms", "UPDATE", r); }
+        return;
       }
       if (mineRole === "listener") err("Only the host and moderators can control the music.");
       const item = s.room_queue.find((q) => q.id === p_item && q.room_id === p_room);
@@ -255,14 +309,16 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
       const mineRole = role(s, p_room), i = s.room_participants.findIndex((p) => p.room_id === p_room && p.user_id === p_user), them = s.room_participants[i];
       if (!mineRole || mineRole === "listener" || !them || them.role === "host" || (mineRole === "moderator" && them.role === "moderator")) err("You don't have permission to do that.");
       if ((p_action === "promote" || p_action === "demote") && mineRole !== "host") err("Only the host can change roles.");
-      if (p_action === "remove") { (s.room_bans_demo ??= []).push(p_room + p_user); s.room_participants.splice(i, 1); members(s, p_room); emit("room_participants", "DELETE", them); return; }
+      if (p_action === "remove") { (s.room_bans_demo ??= []).push(p_room + p_user); takeOut(s, p_room, i, true); return; }
       if (p_action === "mute" || p_action === "unmute") them.muted = p_action === "mute"; else them.role = p_action === "promote" ? "moderator" : "listener";
       emit("room_participants", "UPDATE", them);
     },
     invite_to_room(s, { p_room, p_user }) {
-      const u = user(); if (!role(s, p_room)) err("Join the room first.");
-      const r = liveRoom(s, p_room), code = s.room_invites.find((i) => i.room_id === p_room)!.code;
-      if (!s.notifications.some((n) => n.user_id === p_user && n.actor_id === u && n.type === "room_invite" && n.data.room_id === p_room && Date.now() - Date.parse(n.created_at) < 600000))
+      const u = user(), mineRole = role(s, p_room); if (!mineRole) err("Join the room first.");
+      const r = liveRoom(s, p_room), current = s.room_invites.find((i) => i.room_id === p_room)!;
+      if (!valid(current) && mineRole === "listener") err("The invite link has expired. Ask the host for a new one.");
+      const code = valid(current) ? current.code : renewInvite(s, p_room);
+      if (!s.notifications.some((n) => n.user_id === p_user && n.actor_id === u && n.type === "room_invite" && n.data.code === code && Date.now() - Date.parse(n.created_at) < 600000))
         notify(s, p_user, u, "room_invite", { room_id: r.id, title: r.title, code });
     },
     start_conversation(s, { p_user }) {
@@ -279,6 +335,18 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
       if (m.author_id !== user() && !(m.room_id && ["host", "moderator"].includes(role(s, m.room_id) ?? ""))) err("You can't delete this message.");
       Object.assign(m, { deleted_at: now(), body: "", song_id: null }); emit("messages", "UPDATE", m);
     },
+    inbox(s) {
+      const u = user(), mineIn = s.conversation_members.filter((c) => c.user_id === u);
+      return mineIn.flatMap((c) => {
+        const conv = s.conversations.find((x) => x.id === c.conversation_id); if (!conv) return [];
+        const last = s.messages.filter((m) => m.conversation_id === conv.id).reduce<Message | null>((a, m) => (a && a.created_at > m.created_at ? a : m), null);
+        return [{ id: conv.id, last_message_at: conv.last_message_at, last_read_at: c.last_read_at, last_message: last, other_id: s.conversation_members.find((o) => o.conversation_id === conv.id && o.user_id !== u)?.user_id ?? null }];
+      }).sort((a, b) => b.last_message_at.localeCompare(a.last_message_at));
+    },
+    // Demo mode has no moderators: everything in it belongs to whoever uses this browser.
+    am_moderator: () => false,
+    open_reports: () => err("Only moderators can see reports."),
+    handle_report: () => err("Only moderators can handle reports."),
   };
 
   // ── auth ──
@@ -302,6 +370,7 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
     async userId() { const u = me(); return u && load().profiles.some((p) => p.id === u) ? u : null; },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     async signUp({ email, password, username, displayName }) {
+      if (!password || !username || !displayName) return err("Fill in every field.");
       const e = email.trim().toLowerCase(), d = await digest(e, password), name = username.toLowerCase();
       const id = write((s) => {
         if (s.accounts.some((a) => a.email === e)) err("An account with this email already exists.");
@@ -325,6 +394,19 @@ export function createDemoDb(storage: KV = localStorage, session: KV = sessionSt
     async setPassword(password) {
       const u = user(), a = load().accounts.find((x) => x.id === u)!, d = await digest(a.email, password);
       write((s) => { s.accounts.find((x) => x.id === u)!.digest = d; });
+    },
+    async deleteAccount(password) {
+      const u = user(), a = load().accounts.find((x) => x.id === u)!;
+      if (await digest(a.email, password) !== a.digest) err("That password isn't right.");
+      write((s) => {
+        s.room_participants.filter((p) => p.user_id === u).map((p) => p.room_id).forEach((p_room) => rpc.leave_room(s, { p_room }));
+        const all = s as unknown as Record<string, Row[]>, gone = (t: TableName, col: string, ids: unknown[]) => { all[t] = all[t].filter((r) => !ids.includes(r[col])); };
+        const owned = s.playlists.filter((p) => p.owner_id === u).map((p) => p.id), posts = s.social_posts.filter((p) => p.author_id === u).map((p) => p.id), said = s.messages.filter((m) => m.author_id === u).map((m) => m.id);
+        for (const t of Object.keys(READ).concat("profiles", "queue_votes") as TableName[]) for (const col of ["user_id", "author_id", "owner_id", "host_id", "follower_id", "following_id", "blocker_id", "blocked_id", "reporter_id", "actor_id"]) gone(t, col, [u]);
+        gone("profiles", "id", [u]); gone("playlist_songs", "playlist_id", owned); gone("playlist_collaborators", "playlist_id", owned); gone("post_likes", "post_id", posts); gone("post_comments", "post_id", posts); gone("message_reactions", "message_id", said);
+        s.social_posts.forEach((p) => count(s, p.id)); s.accounts = s.accounts.filter((x) => x.id !== u);
+      });
+      setUser(null);
     },
   };
 

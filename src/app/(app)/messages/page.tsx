@@ -7,6 +7,7 @@ import { Suspense, useEffect, useState } from "react";
 import { Avatar } from "@/components/art";
 import { Chat, useTyping, useTypingPing } from "@/components/chat";
 import { useMe } from "@/components/providers";
+import { SampleTag } from "@/components/sample-tag";
 import { Button, Empty, Input, Loading, Modal } from "@/components/ui";
 import { byId, useAction, useLive } from "@/lib/data";
 import { db } from "@/lib/db";
@@ -16,14 +17,9 @@ import { ago, cn } from "@/lib/utils";
 function useInbox() {
   const me = useMe();
   return useQuery({ queryKey: ["conversations", "list"], refetchInterval: 20_000, queryFn: async () => {
-    const d = db(), mine = await d.list("conversation_members", { eq: { user_id: me.id } });
-    const ids = mine.map((m) => m.conversation_id);
-    const [convs, members] = await Promise.all([d.list("conversations", { in: { id: ids }, order: ["last_message_at", "desc"] }), d.list("conversation_members", { in: { conversation_id: ids } })]);
-    const people = byId(await d.list("profiles", { in: { id: members.map((m) => m.user_id) } }));
-    const lasts = await Promise.all(convs.map((c) => d.list("messages", { eq: { conversation_id: c.id }, order: ["created_at", "desc"], limit: 1 })));
-    const read = new Map(mine.map((m) => [m.conversation_id, m.last_read_at]));
-    return convs.map((c, i) => ({ id: c.id, last: lasts[i][0], readAt: read.get(c.id)!, unread: lasts[i][0]?.author_id !== me.id && Date.parse(c.last_message_at) > Date.parse(read.get(c.id)!),
-      other: people.get(members.find((m) => m.conversation_id === c.id && m.user_id !== me.id)?.user_id ?? "") as Profile | undefined }));
+    const rows = await db().rpc("inbox", {}), people = byId(await db().list("profiles", { in: { id: rows.flatMap((r) => r.other_id ?? []) } }));
+    return rows.map((r) => ({ id: r.id, last: r.last_message, readAt: r.last_read_at, unread: r.last_message?.author_id !== me.id && Date.parse(r.last_message_at) > Date.parse(r.last_read_at),
+      other: people.get(r.other_id ?? "") }));
   } }).data;
 }
 
@@ -40,7 +36,7 @@ function Thread({ id, other, readAt, latest }: { id: string; other?: Profile; re
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex items-center gap-3 border-b border-line pb-3">
         <Link href="/messages" className="grid size-9 place-items-center rounded-full hover:bg-raise md:hidden" aria-label="Back to conversations"><ChevronLeft /></Link>
-        <Link href={other ? `/u/${other.username}` : "#"} className="flex min-w-0 items-center gap-3"><Avatar profile={other} online={online} /><span className="min-w-0"><b className="block truncate">{other?.display_name}</b><span className="block text-xs text-fog">{status !== "live" ? "Reconnecting…" : online ? "In this chat now" : `@${other?.username ?? ""}`}</span></span></Link>
+        <Link href={other ? `/u/${other.username}` : "#"} className="flex min-w-0 items-center gap-3"><Avatar profile={other} online={online} /><span className="min-w-0"><b className="block truncate">{other?.display_name ?? "Deleted account"} <SampleTag id={other?.id} /></b><span className="block text-xs text-fog">{status !== "live" ? "Reconnecting…" : online ? "In this chat now" : other ? `@${other.username}` : ""}</span></span></Link>
       </header>
       <Chat scope={{ conversation_id: id }} onTyping={ping} typing={typing.names} seenAt={seenAt} placeholder={`Message ${other?.display_name ?? ""}`} className="flex-1 pt-2" />
     </div>
@@ -62,7 +58,7 @@ function Messages() {
           {!inbox ? <Loading /> : !inbox.length ? <Empty icon={<MessageCircle />} title="No conversations">Send someone a song to start one.</Empty> : inbox.map((c) => (
             <Link key={c.id} href={`/messages?c=${c.id}`} aria-current={c.id === open ? "page" : undefined} className={cn("flex items-center gap-3 rounded-2xl p-2.5 hover:bg-slab", c.id === open && "bg-raise")}>
               <Avatar profile={c.other} />
-              <span className="min-w-0 flex-1"><span className="flex justify-between gap-2"><b className="truncate text-sm">{c.other?.display_name}</b><span className="shrink-0 text-xs text-fog">{c.last && ago(c.last.created_at)}</span></span>
+              <span className="min-w-0 flex-1"><span className="flex justify-between gap-2"><b className="truncate text-sm">{c.other?.display_name ?? "Deleted account"} <SampleTag id={c.other?.id} /></b><span className="shrink-0 text-xs text-fog">{c.last && ago(c.last.created_at)}</span></span>
                 <span className={cn("block truncate text-[13px]", c.unread ? "font-semibold text-paper" : "text-fog")}>{c.last ? (c.last.deleted_at ? "Message removed" : c.last.body || "Shared a song") : "Say hello"}</span></span>
               {c.unread && <span aria-label="Unread" className="size-2.5 rounded-full bg-vio" />}
             </Link>
@@ -74,7 +70,7 @@ function Messages() {
       </section>
       <Modal open={composing} onClose={() => setComposing(false)} title="New message">
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people" aria-label="Search people" />
-        <div className="mt-2 max-h-72 overflow-y-auto">{people?.map((p) => <button key={p.id} onClick={() => start.mutate(p.id)} className="flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-raise"><Avatar profile={p} /><span><b className="block">{p.display_name}</b><span className="text-xs text-fog">@{p.username}</span></span></button>)}</div>
+        <div className="mt-2 max-h-72 overflow-y-auto">{people?.map((p) => <button key={p.id} onClick={() => start.mutate(p.id)} className="flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-raise"><Avatar profile={p} /><span><b className="block">{p.display_name} <SampleTag id={p.id} /></b><span className="text-xs text-fog">@{p.username}</span></span></button>)}</div>
       </Modal>
     </div>
   );

@@ -6,7 +6,7 @@ const video = (id, title) => ({
   id, snippet: { title, channelTitle: "Test Channel - Topic", liveBroadcastContent: "none", thumbnails: {} },
   contentDetails: { duration: "PT2M" }, status: { embeddable: true, madeForKids: false, privacyStatus: "public" },
 });
-const videos = [video("vid00000001", "Night Signal (test video)"), video("vid00000002", "Morning Tide (test video)")];
+const videos = [video("vid00000001", "Night Signal (test video)"), video("vid00000002", "Morning Tide (test video)"), video("vid0blocked", "Blocked Bay (test video)")];
 
 /** 30 seconds of silence as a WAV file. */
 function silence(seconds = 30, rate = 8000) {
@@ -35,14 +35,15 @@ const iframeApi = `window.YT = { Player: function (el, opts) {
   let state = -1, t = 0, timer = 0;
   const emit = (s) => { state = s; box.dataset.state = s; opts.events.onStateChange({ data: s }); };
   const halt = () => clearInterval(timer);
-  this.cueVideoById = (o) => { halt(); t = o.startSeconds || 0; box.dataset.video = o.videoId; emit(5); };
-  this.playVideo = () => { halt(); timer = setInterval(() => (t += 0.25), 250); emit(1); };
-  this.pauseVideo = () => { halt(); emit(2); };
-  this.stopVideo = () => { halt(); t = 0; emit(5); };
-  this.seekTo = (s) => (t = s); this.getCurrentTime = () => t; this.getPlayerState = () => state; this.setVolume = () => {};
-  this.destroy = () => { halt(); box.remove(); };
+  // Like the real one, the player has no commands until it is ready.
+  const commands = {}; setTimeout(() => { Object.assign(this, commands); opts.events.onReady(); }, 400);
+  commands.cueVideoById = (o) => { halt(); t = o.startSeconds || 0; box.dataset.video = o.videoId; emit(5); };
+  commands.playVideo = () => { halt(); if (box.dataset.video === "vid0blocked") return opts.events.onError({ data: 150 }); timer = setInterval(() => (t += 0.25), 250); emit(1); };
+  commands.pauseVideo = () => { halt(); emit(2); };
+  commands.stopVideo = () => { halt(); t = 0; emit(5); };
+  commands.seekTo = (s) => (t = s); commands.getCurrentTime = () => t; commands.getPlayerState = () => state; commands.setVolume = () => {};
+  commands.destroy = () => { halt(); box.remove(); };
   box.dataset.video = opts.videoId; t = opts.playerVars.start || 0;
-  setTimeout(() => opts.events.onReady(), 50);
 } };
 window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIReady();`;
 

@@ -12,8 +12,8 @@ import { plural } from "@/lib/utils";
 
 export default function AlbumPage() {
   const id = decodeURIComponent(useParams<{ id: string }>().id), play = usePlayer((s) => s.play);
-  const { data, isLoading } = useQuery({ queryKey: ["album", id], queryFn: () => (id.startsWith("apple:") ? appleCatalog : demoCatalog).album(id) });
-  if (isLoading) return <Loading rows={6} />;
+  const { data } = useQuery({ queryKey: ["album", id], queryFn: () => (id.startsWith("apple:") ? appleCatalog : demoCatalog).album(id) });
+  if (data === undefined) return <Loading rows={6} />;
   if (!data) return <Empty title="Album not found" action={<LinkButton href="/discover">Back to Discover</LinkButton>} />;
   return (
     <>

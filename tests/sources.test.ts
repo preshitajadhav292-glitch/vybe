@@ -73,6 +73,13 @@ describe("the YouTube route", () => {
     expect(await (await get("?q=ROCK")).json()).toEqual(first);
     expect(f).toHaveBeenCalledTimes(2); // one search, one lookup
   });
+  it("asks once when the same search arrives many times at once", async () => {
+    vi.stubEnv("YOUTUBE_API_KEY", "test-key");
+    const f = google((url) => Response.json(url.pathname.endsWith("/search") ? { items: [{ id: { videoId: ID } }] } : { items: [video()] }));
+    const all = await Promise.all(Array.from({ length: 20 }, () => get("?q=together")));
+    for (const r of all) expect((await r.json()).songs).toHaveLength(1);
+    expect(f).toHaveBeenCalledTimes(2); // one search, one lookup
+  });
   it("explains a used-up quota and refuses bad input", async () => {
     vi.stubEnv("YOUTUBE_API_KEY", "test-key");
     google(() => Response.json({ error: { errors: [{ reason: "quotaExceeded" }] } }, { status: 403 }));

@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { caller, limited } from "@/lib/server/guard";
-import { cachedSearch, search, videos, youtubeKey, YouTubeError } from "@/lib/server/youtube";
+import { caller } from "@/lib/server/guard";
+import { search, videos, youtubeKey, YouTubeError } from "@/lib/server/youtube";
 
 const Query = z.string().trim().min(2).max(120);
 const Ids = z.array(z.string().regex(/^[A-Za-z0-9_-]{11}$/)).min(1).max(50);
@@ -18,12 +18,7 @@ export async function GET(req: Request) {
     }
     const term = Query.safeParse(q);
     if (!term.success) return Response.json({ error: "Search for at least two characters." }, { status: 400 });
-    const hit = cachedSearch(term.data);
-    if (hit) return Response.json({ songs: hit });
-    // The whole app shares about 100 searches a day, so one person can't take them all.
-    if (limited(`youtube-search:${who.id}`, 5, 60_000) || limited(`youtube-search-day:${who.id}`, 25, 86_400_000))
-      return Response.json({ error: "You've searched YouTube a lot. Paste a link, search Audius, or try again later." }, { status: 429 });
-    return Response.json({ songs: await search(term.data) });
+    return Response.json({ songs: await search(term.data, who.id) });
   } catch (e) {
     if (e instanceof YouTubeError) return Response.json({ error: e.message }, { status: e.status });
     throw e;

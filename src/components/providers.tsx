@@ -16,7 +16,7 @@ export const MeContext = createContext<Me | null>(null);
 export const useMe = () => { const me = useContext(MeContext); if (!me) throw new Error("useMe outside the app shell"); return me; };
 
 export function Providers({ children }: { children: React.ReactNode }) {
-  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { staleTime: 10_000, retry: 1 } } }));
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { staleTime: 10_000, retry: 3, retryDelay: (n) => 500 * 2 ** n } } }));
   const [session, setSession] = useState<Session>({ ready: false, userId: null });
   useEffect(() => {
     let last: string | null | undefined;

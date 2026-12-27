@@ -12,20 +12,32 @@ const fail = (error: { message: string; code?: string } | null) => {
 };
 
 export function createSupabaseDb(url: string, key: string): Db & { client: SupabaseClient } {
-  const sb = createBrowserClient(url, key);
+  // React Query already tries reads again. Supabase's own three slower retries on top would keep a failed page looking busy for a minute.
+  const sb = createBrowserClient(url, key, { db: { retry: false } });
   return {
     mode: "supabase", client: sb,
     auth: {
       async userId() { const { data } = await sb.auth.getSession(); return data.session?.user.id ?? null; },
       onChange(fn) { const { data } = sb.auth.onAuthStateChange((_e, s) => fn(s?.user.id ?? null)); return () => data.subscription.unsubscribe(); },
-      async signUp({ email, password, username, displayName }) {
-        const { data, error } = await sb.auth.signUp({ email, password, options: { data: { username, display_name: displayName }, emailRedirectTo: `${location.origin}/auth/callback?next=/onboarding` } });
-        fail(error); return { needsConfirmation: !data.session };
+      async signUp({ email, next }) {
+        const finish = `/finish-signup${next ? `?next=${encodeURIComponent(next)}` : ""}`;
+        fail((await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(finish)}` } })).error);
+        return { needsConfirmation: true };
       },
       async signIn(email, password) { fail((await sb.auth.signInWithPassword({ email, password })).error); },
       async signOut() { fail((await sb.auth.signOut()).error); },
       async sendReset(email) { fail((await sb.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/auth/callback?next=/reset-password` })).error); },
       async setPassword(password) { fail((await sb.auth.updateUser({ password })).error); },
+      async deleteAccount(password) {
+        const { data } = await sb.auth.getUser(), { id, email } = data.user ?? {};
+        if (!id || !email) throw new Error("Sign in first.");
+        // The database only accepts this from someone who has just typed their password.
+        if ((await sb.auth.signInWithPassword({ email, password })).error) throw new Error("That password isn't right.");
+        const photos = await sb.storage.from("avatars").list(id, { limit: 1000 }); fail(photos.error);
+        if (photos.data?.length) fail((await sb.storage.from("avatars").remove(photos.data.map((f) => `${id}/${f.name}`))).error);
+        fail((await sb.rpc("delete_my_account")).error);
+        await sb.auth.signOut({ scope: "local" });
+      },
     },
     async list(table, q = {}) {
       const { eq, in: within, gt, lt, isNull, search, order, limit } = q as AnyQuery;
@@ -65,7 +77,7 @@ export function createSupabaseDb(url: string, key: string): Db & { client: Supab
     async uploadAvatar(userId, file) {
       const path = `${userId}/${Date.now()}.webp`;
       fail((await sb.storage.from("avatars").upload(path, file, { contentType: file.type })).error);
-      return sb.storage.from("avatars").getPublicUrl(path).data.publicUrl;
+      return path;
     },
   };
 }

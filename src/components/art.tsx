@@ -1,7 +1,8 @@
 /* eslint-disable @next/next/no-img-element -- artwork comes from Apple's CDN and data URLs, already sized */
 import { genre } from "@/lib/music/genres";
 import type { Profile, Song } from "@/lib/types";
-import { cn, hash, rng } from "@/lib/utils";
+import { publicEnv } from "@/lib/env";
+import { avatarSrc, cn, hash, rng } from "@/lib/utils";
 
 /** Generated cover art for demo releases: deterministic, one composition per album. */
 export function Cover({ seed, hue, className, title }: { seed: string; hue?: number; className?: string; title?: string }) {
@@ -36,11 +37,11 @@ export function Artwork({ song, className }: { song: Pick<Song, "artwork_url" | 
     : <Cover seed={song.album_id ?? song.id} hue={genre(song.genres[0])?.hue} title={label} className={className} />;
 }
 export function Avatar({ profile, size = 40, online, className }: { profile?: Pick<Profile, "display_name" | "avatar_url" | "hue">; size?: number; online?: boolean; className?: string }) {
-  const hue = profile?.hue ?? 260, name = profile?.display_name ?? "?";
+  const src = avatarSrc(profile?.avatar_url, publicEnv.supabase?.url ?? null), hue = profile?.hue ?? 260, name = profile?.display_name ?? "?";
   return (
     <span className={cn("relative inline-block shrink-0", className)} style={{ width: size, height: size }}>
-      {profile?.avatar_url
-        ? <img src={profile.avatar_url} alt={name} className="size-full rounded-full object-cover" />
+      {src
+        ? <img src={src} alt={name} loading="lazy" className="size-full rounded-full object-cover" />
         : <span role="img" aria-label={name} className="grid size-full place-items-center rounded-full font-bold text-white" style={{ fontSize: size * 0.38, background: `linear-gradient(140deg, hsl(${hue} 70% 60%), hsl(${(hue + 50) % 360} 65% 32%))` }}>{name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase()}</span>}
       {online !== undefined && <span aria-label={online ? "online" : "offline"} className={cn("absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-coal", online ? "bg-mint" : "bg-line")} />}
     </span>

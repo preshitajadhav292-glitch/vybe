@@ -4,6 +4,7 @@ import { Flag, Music2, Send, SmilePlus, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { db } from "@/lib/db";
 import { ensureSongs, useAction, useProfiles, useSongs } from "@/lib/data";
+import { EMOJI } from "@/lib/reactions";
 import type { Message, Song } from "@/lib/types";
 import { cn, groupBy, timeOfDay } from "@/lib/utils";
 import { Artwork, Avatar } from "./art";
@@ -12,7 +13,6 @@ import { useMe } from "./providers";
 import { SongRow } from "./songs";
 import { Button, Empty, IconButton, Loading, Modal } from "./ui";
 
-export const EMOJI = ["❤️", "🔥", "😂", "🥹", "🙌", "💃"];
 export type ChatScope = { room_id: string } | { conversation_id: string };
 
 /** Who else is typing, from short-lived broadcast pings. */

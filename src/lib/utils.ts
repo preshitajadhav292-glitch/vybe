@@ -39,3 +39,13 @@ export const groupBy = <T, K extends PropertyKey>(rows: T[], key: (r: T) => K) =
   for (const r of rows) { const k = key(r); const l = out.get(k); if (l) l.push(r); else out.set(k, [r]); }
   return out;
 };
+
+/**
+ * The address of a profile photo, or null. Profiles store only the file's place in VYBEE's own storage, so nobody can make
+ * other people's browsers contact a website of their choosing. Demo mode (no storage) keeps the picture itself.
+ */
+export function avatarSrc(stored: string | null | undefined, storage: string | null) {
+  if (!stored) return null;
+  if (!storage) return /^data:image\/(webp|png|jpeg);base64,/.test(stored) ? stored : null;
+  return /^[0-9a-f-]{36}\/\d{1,16}\.webp$/.test(stored) ? `${storage}/storage/v1/object/public/avatars/${stored}` : null;
+}

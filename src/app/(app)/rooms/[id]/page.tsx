@@ -1,14 +1,15 @@
 "use client";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, ChevronUp, DoorOpen, Ellipsis, Headphones, Lock, Pause, Play, Power, Share2, Shield, SkipForward, UserPlus, VolumeX, X, ArrowUpToLine, Crown } from "lucide-react";
+import { Check, ChevronUp, DoorOpen, Ellipsis, Headphones, Lock, Pause, Play, Power, RefreshCw, Share2, Shield, SkipForward, UserPlus, VolumeX, X, ArrowUpToLine, Crown } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Artwork, Avatar, Bars, SourceTag } from "@/components/art";
-import { Chat, EMOJI, useTyping, useTypingPing } from "@/components/chat";
+import { Chat, useTyping, useTypingPing } from "@/components/chat";
 import { SongPicker } from "@/components/feed";
+import { Contained } from "@/components/contained";
 import { useMe } from "@/components/providers";
 import { ShareDialog } from "@/components/share";
 import { SongMenu } from "@/components/songs";
@@ -19,19 +20,23 @@ import { db } from "@/lib/db";
 import type { RoomAction } from "@/lib/db/types";
 import { genre } from "@/lib/music/genres";
 import { canSync, roomPosition, usePlayer } from "@/lib/player";
-import type { Participant, QueueItem, Room, Song } from "@/lib/types";
+import { EMOJI } from "@/lib/reactions";
+import type { Participant, QueueItem, Room, RoomInvite, Song } from "@/lib/types";
 import { cn, clock, errorText, plural } from "@/lib/utils";
 
 type Burst = { key: number; emoji: string; x: number };
 
 function useRoom(id: string, code: string | null) {
-  const me = useMe();
-  const [joinError, setJoinError] = useState<string | null>(null), [joined, setJoined] = useState(false);
+  const me = useMe(), qc = useQueryClient();
+  const [joinError, setJoinError] = useState<string | null>(null), [joined, setJoined] = useState(false), [visit, setVisit] = useState(0);
   useEffect(() => {
     let live = true;
-    db().rpc("join_room", { p_room: id, p_code: code }).then(() => live && setJoined(true), (e) => live && setJoinError(errorText(e)));
+    db().rpc("join_room", { p_room: id, p_code: code }).then((ok) => { 
+      if (!live) return;
+      // What's saved from an earlier visit still says "not in this room", so start fresh.
+      if (ok) { qc.removeQueries({ queryKey: ["room", id] }); setJoined(true); } else setJoinError(code ? "This invite link was cancelled or has expired. Ask the host for a new one." : "You need an invitation to join this room."); }, (e) => live && setJoinError(errorText(e)));
     return () => { live = false; };
-  }, [id, code]);
+  }, [id, code, visit, qc]);
   const query = useQuery({ queryKey: ["room", id], enabled: joined, refetchInterval: 15_000, queryFn: async () => {
     const d = db();
     const [rooms, parts, queue, invite] = await Promise.all([
@@ -41,11 +46,17 @@ function useRoom(id: string, code: string | null) {
       d.list("room_invites", { eq: { room_id: id } }),
     ]);
     const votes = await d.list("queue_votes", { eq: { user_id: me.id }, in: { item_id: queue.map((q) => q.id) } });
-    return { room: rooms[0] ?? null, parts, queue, code: invite[0]?.code ?? "", voted: new Set(votes.map((v) => v.item_id)) };
+    return { room: rooms[0] ?? null, parts, queue, invite: invite[0] ?? null, voted: new Set(votes.map((v) => v.item_id)) };
   } });
   // Tell the server we're still here, so abandoned browsers drop off the list.
-  useEffect(() => { if (!joined) return; const t = setInterval(() => void db().rpc("room_heartbeat", { p_room: id }).catch(() => {}), 30_000); return () => clearInterval(t); }, [joined, id]);
-  return { ...query, joined, joinError };
+  useEffect(() => {
+    if (!joined) return;
+    const beat = () => void db().rpc("room_heartbeat", { p_room: id }).catch(() => {}), seen = () => { if (!document.hidden) beat(); };
+    const t = setInterval(beat, 30_000);
+    document.addEventListener("visibilitychange", seen); // a laptop or phone that was asleep
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", seen); };
+  }, [joined, id]);
+  return { ...query, joined, joinError, rejoin: () => { setJoined(false); setJoinError(null); setVisit((n) => n + 1); } };
 }
 
 function Reactions({ bursts }: { bursts: Burst[] }) {
@@ -72,7 +83,7 @@ function Clock({ room, song }: { room: Room; song: Song }) {
 function RoomView() {
   const { id } = useParams<{ id: string }>(), me = useMe(), router = useRouter();
   const code = useSearchParams().get("code");
-  const { data, joinError, joined } = useRoom(id, code);
+  const { data, joinError, joined, rejoin } = useRoom(id, code);
   const room = data?.room, parts = data?.parts ?? [], queue = data?.queue ?? [];
   const mine = parts.find((p) => p.user_id === me.id), role = mine?.role ?? "listener", controls = role !== "listener";
   const people = useProfiles([...parts.map((p) => p.user_id), ...queue.map((q) => q.added_by)]);
@@ -90,9 +101,9 @@ function RoomView() {
     setActivity(`${who} reacted ${emoji}`);
     setTimeout(() => setBursts((b) => b.filter((x) => x.key !== key)), 2800);
   }, []);
-  const { present, send, status } = useLive(joined ? `room:${id}` : null,
+  const { present, send, status } = useLive(joined && mine && room ? `room:${id}:${room.live_epoch ?? 0}` : null,
     (t) => (t === "messages" || t === "message_reactions" ? [["messages", id]] : [["room", id]]),
-    { presence: me.id, onBroadcast: (e, p) => { typing.receive(e, p); if (e === "reaction" && EMOJI.includes(String(p.emoji))) burst(String(p.emoji), String(p.name).slice(0, 40)); } });
+    { presence: me.id, catchUp: ["messages", "listening_rooms"], onBroadcast: (e, p) => { typing.receive(e, p); if (e === "reaction" && EMOJI.includes(String(p.emoji))) burst(String(p.emoji), String(p.name).slice(0, 40)); } });
   const ping = useTypingPing(send);
 
   // Keep a tuned-in player in step with the room.
@@ -114,6 +125,17 @@ function RoomView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- same as above
   }, [stamp]);
 
+  // A video that can't play here: say so for a moment, then tell the room. The host's or a moderator's word skips it, or half the room's.
+  const unplayable = usePlayer((s) => s.unplayable), stuck = tunedIn && !!current && unplayable === current.id ? room?.current_item_id : null;
+  useEffect(() => {
+    if (!stuck) return;
+    const t = setTimeout(() => {
+      toast(controls ? "Skipped a video that can't be played." : "This video can't play for you. If it's the same for half the room, it's skipped.");
+      void db().rpc("room_control", { p_room: id, p_action: "unplayable", p_item: stuck }).catch(() => {});
+    }, 4000);
+    return () => clearTimeout(t);
+  }, [stuck, controls, id]);
+
   // Removed by a moderator: stop the audio.
   const removed = !!data && joined && !mine && !room?.ended_at;
   useEffect(() => { if (removed && tunedIn) usePlayer.getState().leaveRoom(); }, [removed, tunedIn]);
@@ -126,10 +148,11 @@ function RoomView() {
   const leave = useAction(async () => { usePlayer.getState().leaveRoom(); await db().rpc("leave_room", { p_room: id }); router.push("/rooms"); }, [["rooms"]]);
   const end = useAction(async () => { usePlayer.getState().leaveRoom(); await db().rpc("end_room", { p_room: id }); router.push("/rooms"); }, [["rooms"]], "Room closed");
 
-  if (joinError) return <Empty icon={<Lock />} title="Can't join this room" action={<LinkButton href="/rooms">See open rooms</LinkButton>}>{joinError}</Empty>;
+  if (joinError) return <Empty icon={<Lock />} title="Can't join this room" action={<span className="flex gap-2"><Button onClick={rejoin}>Try again</Button><LinkButton href="/rooms">See open rooms</LinkButton></span>}>{joinError}</Empty>;
   if (!data) return <div className="grid gap-4 lg:grid-cols-[16rem_1fr_22rem]"><Skeleton className="h-96" /><Skeleton className="h-[32rem]" /><Skeleton className="h-96" /></div>;
+  // A private room disappears for someone who was removed, so this comes before "ended".
+  if (removed) return <Empty title="You're no longer in this room" action={<span className="flex gap-2"><Button onClick={rejoin}>Rejoin</Button><LinkButton href="/rooms">See open rooms</LinkButton></span>}>You were away for a while, or a moderator removed you.</Empty>;
   if (!room || room.ended_at) return <Empty icon={<DoorOpen />} title="This room has ended" action={<LinkButton href="/rooms">See open rooms</LinkButton>} />;
-  if (removed) return <Empty title="You're no longer in this room" action={<LinkButton href="/rooms">See open rooms</LinkButton>} />;
 
   const upNext = queue.filter((q) => q.status === "queued"), suggestions = queue.filter((q) => q.status === "suggested");
   const host = people.get(room.host_id), hue = genre(current?.genres[0] ?? "")?.hue ?? room.hue;
@@ -236,33 +259,39 @@ function RoomView() {
             <h3 className="mt-4 text-sm font-bold">Up next</h3>
             {upNext.length ? <ul>{upNext.map(queueRow)}</ul> : <p className="mt-2 text-sm text-fog">Nothing lined up.</p>}
           </div>
-        ) : <Chat scope={{ room_id: id }} onTyping={ping} typing={typing.names} muted={mine?.muted} canModerate={controls} placeholder="Message the room" className="flex-1" />}
+        ) : <Contained name="The chat"><Chat scope={{ room_id: id }} onTyping={ping} typing={typing.names} muted={mine?.muted} canModerate={controls} placeholder="Message the room" className="flex-1" /></Contained>}
       </aside>
 
       <Modal open={adding} onClose={() => setAdding(false)} title={room.queue_mode === "suggest" && !controls ? "Suggest a song" : "Add to the queue"}><SongPicker onPick={(s) => add.mutate(s)} /></Modal>
       <Modal open={confirmEnd} onClose={() => setConfirmEnd(false)} title="End this room?" description="Everyone is disconnected and the room can't be reopened.">
         <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setConfirmEnd(false)}>Keep it open</Button><Button variant="danger" loading={end.isPending} onClick={() => end.mutate(undefined)}>End room</Button></div>
       </Modal>
-      {inviting && <Invite roomId={id} inRoom={parts.map((p) => p.user_id)} onClose={() => setInviting(false)} onShare={() => { setInviting(false); setSharing(true); }} />}
-      {sharing && <ShareDialog onClose={() => setSharing(false)} share={{ kind: "room", title: room.title, code: data.code, host: host?.display_name ?? "a friend", hue: room.hue }} />}
+      {inviting && <Invite roomId={id} invite={data.invite} canReset={controls} inRoom={parts.map((p) => p.user_id)} onClose={() => setInviting(false)} onShare={() => { setInviting(false); setSharing(true); }} />}
+      {sharing && <ShareDialog onClose={() => setSharing(false)} share={{ kind: "room", title: room.title, code: data.invite?.code ?? "", host: host?.display_name ?? "a friend", hue: room.hue }} />}
     </div>
   );
 }
 
-function Invite({ roomId, inRoom, onClose, onShare }: { roomId: string; inRoom: string[]; onClose: () => void; onShare: () => void }) {
+function Invite({ roomId, invite, canReset, inRoom, onClose, onShare }: { roomId: string; invite: RoomInvite | null; canReset: boolean; inRoom: string[]; onClose: () => void; onShare: () => void }) {
   const me = useMe(), [sent, setSent] = useState<string[]>([]);
   const { data } = useQuery({ queryKey: ["following", me.id], queryFn: async () => {
     const f = await db().list("follows", { eq: { follower_id: me.id, status: "accepted" } });
     return [...byId(await db().list("profiles", { in: { id: f.map((x) => x.following_id) } })).values()];
   } });
-  const invite = useAction(async (user: string) => { await db().rpc("invite_to_room", { p_room: roomId, p_user: user }); setSent((s) => [...s, user]); });
+  const send = useAction(async (user: string) => { await db().rpc("invite_to_room", { p_room: roomId, p_user: user }); setSent((s) => [...s, user]); });
+  const expires = invite?.expires_at ? new Date(invite.expires_at) : null;
+  const reset = useAction(() => db().rpc("reset_room_invite", { p_room: roomId }), [["room", roomId]], "New invite link ready. The old one no longer works.");
   const others = data?.filter((p) => !inRoom.includes(p.id));
   return (
     <Modal open onClose={onClose} title="Invite friends">
-      <Button variant="soft" className="mb-3 w-full" onClick={onShare}><Share2 className="size-4" />Share an invite link</Button>
+      <Button variant="soft" className="w-full" onClick={onShare}><Share2 className="size-4" />Share an invite link</Button>
+      <div className="mt-2 mb-3 flex items-center justify-between gap-3 text-xs text-fog">
+        <span>{expires && `The link works until ${expires.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}.`}</span>
+        {canReset && <Button variant="ghost" size="sm" loading={reset.isPending} onClick={() => reset.mutate(undefined)}><RefreshCw className="size-3.5" />Cancel it and make a new one</Button>}
+      </div>
       {!others ? <Loading rows={3} /> : !others.length ? <Empty title="Nobody left to invite">People you follow show up here.</Empty> : others.map((p) => (
         <div key={p.id} className="flex items-center gap-3 py-2"><Avatar profile={p} /><span className="flex-1 font-semibold">{p.display_name}</span>
-          <Button size="sm" variant={sent.includes(p.id) ? "ghost" : "primary"} disabled={sent.includes(p.id)} onClick={() => invite.mutate(p.id)}>{sent.includes(p.id) ? "Invited" : "Invite"}</Button></div>
+          <Button size="sm" variant={sent.includes(p.id) ? "ghost" : "primary"} disabled={sent.includes(p.id)} onClick={() => send.mutate(p.id)}>{sent.includes(p.id) ? "Invited" : "Invite"}</Button></div>
       ))}
     </Modal>
   );

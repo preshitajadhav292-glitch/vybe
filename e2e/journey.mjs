@@ -47,11 +47,26 @@ const run = Date.now().toString(36).slice(-5);
 const step = async (name, fn) => { try { await fn(); console.log("ok   ", name); } catch (e) { failures.push(name); console.log("FAIL ", name, "-", e.message.split("\n").slice(0, 4).join(" | ")); await a.screenshot({ path: `${shots}/fail-${failures.length}.png` }).catch(() => {}); await b.screenshot({ path: `${shots}/fail-${failures.length}-b.png` }).catch(() => {}); } };
 const shot = (p, n) => p.screenshot({ path: `${shots}/${n}.png` });
 
+/** The link in the newest email to an address, read from the local Supabase mailbox. */
+async function emailedLink(to) {
+  const mail = process.env.MAIL_URL ?? "http://127.0.0.1:54324";
+  for (let i = 0; i < 50; i++) {
+    const { messages } = await (await fetch(`${mail}/api/v1/search?query=${encodeURIComponent(`to:${to}`)}`)).json();
+    if (messages?.length) return /href="([^"]*\/verify[^"]*)"/.exec((await (await fetch(`${mail}/api/v1/message/${messages[0].ID}`)).json()).HTML)[1].replace(/&amp;/g, "&");
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`no email arrived for ${to}`);
+}
 async function signup(p, name) {
+  const email = `${name.toLowerCase()}${run}@example.test`;
   await p.goto(`${base}/signup`);
+  if (separate) { // with Supabase, the emailed link comes first and the password after it
+    await p.getByLabel("Email").fill(email); await p.getByRole("button", { name: "Email me a link" }).click();
+    await p.getByText("Check your email").waitFor(); await p.goto(await emailedLink(email)); await p.waitForURL(/finish-signup/);
+  }
   await p.getByLabel("Name", { exact: true }).fill(name);
   await p.getByLabel("Username").fill(name.toLowerCase() + run);
-  await p.getByLabel("Email").fill(`${name.toLowerCase()}${run}@example.test`);
+  if (!separate) await p.getByLabel("Email").fill(email);
   await p.getByLabel("Password", { exact: true }).fill("password123");
   await p.getByRole("button", { name: "Create account" }).click();
   await p.waitForURL(/onboarding/);
@@ -103,6 +118,30 @@ await step("queue updates live and host skips for everyone", async () => {
   await a.getByRole("button", { name: "Skip for everyone" }).click();
   await b.locator("section").getByText("Amber Hours").waitFor();
   });
+await step("a private room: cancel an invite, join with the new one, then get removed", async () => {
+  await a.goto(`${base}/rooms`); await a.getByRole("button", { name: "Start a room" }).click();
+  await a.getByLabel("Room name").fill("Private room " + run); await a.getByText("Private room", { exact: true }).click();
+  await a.getByRole("button", { name: "Open the room" }).click(); await a.waitForURL(/rooms\/[0-9a-f-]{36}/);
+  const link = async () => { // read from the share dialog's WhatsApp button
+    await a.getByRole("button", { name: "Share", exact: true }).click();
+    const href = await a.getByRole("link", { name: "WhatsApp" }).getAttribute("href"); await a.keyboard.press("Escape");
+    return base + /\/join\/[A-Z0-9]+/.exec(decodeURIComponent(href))[0];
+  };
+  const old = await link();
+  await a.getByRole("button", { name: "Invite friends" }).click(); await a.getByRole("button", { name: "Cancel it and make a new one" }).click();
+  await a.getByText("New invite link ready").waitFor(); await shot(a, "13-invite"); await a.keyboard.press("Escape");
+  await b.goto(old); await b.getByText("That invite doesn't work").waitFor();
+  await b.goto(await link()); await b.getByRole("button", { name: "Join the room" }).click(); await a.getByText("2 listeners").waitFor();
+  await a.getByRole("button", { name: "Manage Ravi" }).click(); await a.getByRole("menuitem", { name: "Remove from room" }).click();
+  await b.getByText("You're no longer in this room").waitFor(); await a.getByText("1 listener").waitFor();
+  await a.getByLabel("Message the room").fill("still live"); await a.getByRole("button", { name: "Send", exact: true }).click(); await a.getByRole("log").getByText("still live").waitFor();
+  if (await a.getByText(/Reconnecting|Connecting/).count()) throw new Error("the host lost the live connection");
+});
+await step("leaving a room and coming straight back works", async () => {
+  await b.goto(roomUrl); await a.goto(roomUrl); await a.getByText("2 listeners").waitFor(); await b.getByText("2 listeners").waitFor();
+  await b.getByRole("button", { name: "Leave", exact: true }).click(); await b.waitForURL(/\/rooms$/); await a.getByText("1 listener").waitFor();
+  await b.goBack(); await b.waitForURL(roomUrl); await b.getByLabel("Message the room").waitFor({ timeout: 3000 });
+});
 await step("direct message with unread badge", async () => {
   await b.goto(`${base}/u/maya${run}`); await b.getByRole("button", { name: "Follow", exact: true }).click();
   await b.getByRole("button", { name: "Following", exact: true }).waitFor();
@@ -153,6 +192,26 @@ await step("menus and dialogs don't cover the video", async () => {
   await a.keyboard.press("Escape"); await a.getByRole("dialog").waitFor({ state: "detached" });
   await a.getByRole("button", { name: "Queue", exact: true }).click(); await expectShowing(a); await a.getByRole("button", { name: "Close queue" }).click();
 });
+await step("picking two videos quickly plays the second", async () => {
+  await a.goto(`${base}/discover`); await a.getByLabel("Search music").fill("night signal"); await a.getByLabel("Search music").press("Enter");
+  await a.getByRole("button", { name: "Play Night Signal (test video)" }).waitFor();
+  await a.evaluate(() => { for (const t of ["Night Signal", "Morning Tide"]) document.querySelector(`[aria-label="Play ${t} (test video)"]`).click(); });
+  await videoState(a, "1"); await a.waitForTimeout(600);
+  const now = await a.evaluate(() => [document.querySelectorAll("#fake-yt").length, document.getElementById("fake-yt").dataset.video, document.getElementById("fake-yt").dataset.state].join());
+  if (now !== "1,vid00000002,1") throw new Error(now);
+  if (await a.getByText(/is not a function/).count()) throw new Error("player error shown");
+});
+await step("a room skips a video that can't be played", async () => {
+  await a.goto(`${base}/rooms`); await a.getByRole("button", { name: "Start a room" }).click();
+  await a.getByLabel("Room name").fill("Blocked room " + run);
+  await a.getByLabel("Optional: pick a song to open with").fill("blocked bay"); await a.getByLabel("Optional: pick a song to open with").press("Enter");
+  await a.getByRole("dialog").getByRole("button", { name: /^(?!Search).*Blocked Bay/ }).click();
+  await a.getByRole("button", { name: "Open the room" }).click(); await a.waitForURL(/rooms\/[0-9a-f-]{36}/);
+  await a.locator("#main aside").getByRole("button", { name: /^Queue( \d+)?$/ }).click(); await a.getByRole("button", { name: "Add a song" }).click();
+  await a.getByRole("dialog").getByRole("textbox").fill("Amber"); await a.getByRole("button", { name: /Amber Hours/ }).click(); await a.keyboard.press("Escape");
+  await a.getByRole("button", { name: "Tune in" }).click(); await a.getByText("doesn't allow this video to play outside YouTube").waitFor();
+  await a.locator("section").getByText("Amber Hours").waitFor(); await shot(a, "14-skipped");
+});
 await step("a YouTube song plays for both people in a room", async () => {
   await a.goto(`${base}/rooms`); await a.getByRole("button", { name: "Start a room" }).click();
   await a.getByLabel("Room name").fill("Video room " + run);
@@ -170,7 +229,11 @@ await step("a YouTube song plays for both people in a room", async () => {
   await a.getByRole("button", { name: "Close video" }).click();
 });
 await step("profile and settings save", async () => {
-  await a.goto(`${base}/settings`); await a.getByLabel("Bio").fill("bio " + run); await a.getByRole("button", { name: "Save profile" }).click(); await a.getByText("Profile saved").waitFor();
+  await a.goto(`${base}/settings`);
+  const dot = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  await a.getByLabel("Profile photo file").setInputFiles({ name: "me.png", mimeType: "image/png", buffer: dot }); await a.getByText("Photo updated").waitFor();
+  await a.waitForFunction(() => [...document.querySelectorAll('main img[alt="Maya"]')].some((i) => i.naturalWidth > 0));
+  await a.getByLabel("Bio").fill("bio " + run); await a.getByRole("button", { name: "Save profile" }).click(); await a.getByText("Profile saved").waitFor();
   await a.getByText("Not set up on this server").waitFor(); await shot(a, "08-settings");
   await a.goto(`${base}/profile`); await a.getByText("bio " + run).waitFor(); await shot(a, "09-profile");
 });
@@ -185,9 +248,35 @@ await step("mobile layouts have no sideways scroll", async () => {
   }
   if (wide.length) throw new Error(wide.join(", "));
 });
+if (!separate) await step("sample people are marked, and one broken post doesn't take the feed down", async () => {
+  await a.setViewportSize({ width: 1440, height: 900 }); await a.goto(`${base}/home`);
+  await a.getByRole("button", { name: "Everyone", exact: true }).click(); await a.locator("article").getByText("Sample", { exact: true }).first().waitFor();
+  await a.evaluate(() => { const s = JSON.parse(localStorage.getItem("vybe.demo.v1")); s.social_posts.sort((x, y) => y.created_at.localeCompare(x.created_at))[0].payload = null; localStorage.setItem("vybe.demo.v1", JSON.stringify(s)); });
+  const before = errors.length; await a.goto(`${base}/home`); await a.getByRole("button", { name: "Everyone", exact: true }).click();
+  await a.getByText("This post stopped working").waitFor(); await a.locator("article").nth(2).waitFor(); // the other posts can arrive a moment later
+  await a.getByText("This post stopped working").scrollIntoViewIfNeeded(); await shot(a, "16-contained"); errors.length = before; // the crash was on purpose
+});
 await step("sign out and back in", async () => {
   await a.setViewportSize({ width: 1440, height: 900 }); await a.goto(`${base}/home`); await a.getByRole("button", { name: "Sign out" }).click(); await a.waitForURL(base + "/");
   await a.goto(`${base}/login`); await a.getByLabel("Email").fill(`maya${run}@example.test`); await a.getByLabel("Password", { exact: true }).fill("password123"); await a.getByRole("button", { name: "Log in" }).click(); await a.waitForURL(/home/);
+});
+if (separate) await step("a page that couldn't load says so and recovers with one tap", async () => {
+  await a.route("**/rest/v1/playlists*", (route) => route.abort()); await a.goto(`${base}/library`);
+  await a.getByText("Some of this page couldn't load").waitFor(); await shot(a, "15-retry");
+  await a.unroute("**/rest/v1/playlists*"); await a.getByRole("button", { name: "Try again" }).click();
+  await a.getByText("Mix " + run).waitFor(); await a.getByText("Some of this page couldn't load").waitFor({ state: "detached" });
+  await ctxA.setOffline(true); await a.getByText("You're offline").waitFor(); await ctxA.setOffline(false); await a.getByText("You're offline").waitFor({ state: "detached" });
+});
+await step("delete an account", async () => {
+  await b.goto(`${base}/settings`); await b.getByRole("button", { name: "Delete my account" }).click();
+  await b.getByLabel("Your password").fill("wrong-password"); await b.getByRole("button", { name: "Delete for good" }).click(); await b.getByText("That password isn't right").waitFor(); await shot(b, "17-delete");
+  await b.getByLabel("Your password").fill("password123"); await b.getByRole("button", { name: "Delete for good" }).click(); await b.waitForURL(base + "/");
+  await b.goto(`${base}/login`); await b.getByLabel("Email").fill(`ravi${run}@example.test`); await b.getByLabel("Password", { exact: true }).fill("password123"); await b.getByRole("button", { name: "Log in" }).click();
+  await b.getByRole("alert").filter({ hasText: /match|Invalid/i }).first().waitFor();
+  await a.goto(`${base}/messages`); await a.getByText("Deleted account").first().waitFor();
+});
+await step("the content security policy blocked nothing the app needs", async () => {
+  const blocked = errors.filter((e) => /Content Security Policy|violates/i.test(e)); if (blocked.length) throw new Error(blocked.join(" | "));
 });
 console.log(`\n${failures.length} failed step(s)`);
 console.log("console errors:", [...new Set(errors)].slice(0, 25));

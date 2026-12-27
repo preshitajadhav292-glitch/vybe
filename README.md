@@ -31,7 +31,7 @@ cp .env.example .env.local   # fill in the three Supabase values
 npm run dev
 ```
 
-Password reset emails from the local stack appear at http://127.0.0.1:54324.
+Sign-up and password reset emails from the local stack appear at http://127.0.0.1:54324.
 
 ### Hosted
 
@@ -70,7 +70,7 @@ See [.env.example](.env.example).
 3. Under [Credentials](https://console.cloud.google.com/apis/credentials), create an API key. Restrict it to YouTube Data API v3. Don't restrict it by website: only the server uses it.
 4. Put `YOUTUBE_API_KEY=your-key` in `.env.local` (copy `.env.example`) and restart. On Vercel, add it as an environment variable.
 
-The free quota is [about 100 searches a day for the whole app](https://developers.google.com/youtube/v3/determine_quota_cost), so VYBEE searches YouTube only when someone presses Enter or the button, remembers results for a few hours, and limits each person. Pasting a video link doesn't use a search.
+The free quota is [about 100 searches a day for the whole app](https://developers.google.com/youtube/v3/determine_quota_cost), so VYBEE searches YouTube only when someone presses Enter or the button, shares each answer with everyone for a week (in demo mode, for a few hours in the server's memory), asks YouTube once when several people search the same thing, and limits each person. Pasting a video link doesn't use a search.
 
 YouTube's [developer policies](https://developers.google.com/youtube/terms/developer-policies) shape how it works here. Keep these when you change the app:
 
@@ -133,6 +133,8 @@ npm run test:db        # also row level security and realtime, needs `supabase s
 npm run verify         # builds both modes and runs a two-person browser journey (needs supabase start)
 ```
 
+GitHub runs all of these on every pull request (`.github/workflows/tests.yml`), against a throwaway Supabase and stand-ins for YouTube and Audius, so it needs no keys.
+
 `verify` uses Playwright's Chromium (`npx playwright install chromium`), or set `CHROME_PATH`.
 
 ## Deployment
@@ -142,10 +144,10 @@ Any Node host that runs Next.js works; Vercel is the simplest. Import the reposi
 Before a public launch:
 
 - **Rate limits:** database writes are limited by triggers. The limiter for `/api/*` is in memory per instance, so use a shared store (for example Upstash) if you run several.
-- **Moderation:** reports are saved in the `reports` table. There is no admin screen yet.
-- **Account deletion and data export** are not built, and you will likely be legally required to offer them.
-- Turn on email confirmation in Supabase Auth and add CAPTCHA to sign-up.
-- Add a Content Security Policy once your domains are fixed.
+- **Moderation:** moderators read reports at `/reports`, linked from their Settings. Add one from the Supabase SQL editor: `insert into private.moderators select id from public.profiles where username = 'your_username';`. They can take down a message, post, comment or room. Closing a person's account is done in the Supabase dashboard.
+- **YouTube details:** a daily database timer (`pg_cron`) blanks any older than 30 days. Without that extension, call `public.tidy_youtube()` once a day another way.
+- **Data export** is not built, and you will likely be legally required to offer it. People can delete their own account in Settings.
+- Keep email confirmation on in Supabase Auth (it is by default) and add CAPTCHA to sign-up. People choose their password after opening the emailed link, and the database drops any password set before that.
 
 ## Not built yet
 
