@@ -47,4 +47,10 @@ const iframeApi = `window.YT = { Player: function (el, opts) {
 } };
 window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIReady();`;
 
-module.exports = { audius, youtube, silence, iframeApi };
+/** A stand-in for Cloudflare Turnstile that always says yes, a moment later. Every answer is different, like the real one. */
+const turnstile = `window.turnstile = {
+  render(el, o) { el.textContent = "test check"; setTimeout(() => o.callback(o.sitekey + ":" + crypto.randomUUID()), 600); return "w"; },
+  remove() {},
+};`;
+
+module.exports = { audius, youtube, silence, iframeApi, turnstile };

@@ -1,4 +1,5 @@
 import { Contact, LegalPage } from "@/components/legal";
+import { publicEnv } from "@/lib/env";
 
 export const metadata = { title: "Privacy" };
 
@@ -19,6 +20,7 @@ export default function Privacy() {
         <li>Audius receives your searches and streaming requests when you use Audius music.</li>
         <li>If you connect Apple Music, Apple handles the sign-in and playback. Your Apple Music token stays in your browser.</li>
         <li>Accounts and data are stored with Supabase when this copy of VYBEE is connected to it. In demo mode everything stays in your browser.</li>
+        {publicEnv.captcha && <li>Cloudflare Turnstile checks that you&apos;re a person when you sign up, log in, reset your password or delete your account. It receives technical details of your browser, as described in the <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">Cloudflare Privacy Policy</a>.</li>}
         <li>If the AI guide is switched on, your question and a summary of your taste are sent to Anthropic. YouTube data is not.</li>
       </ul>
       <h2>Your choices</h2>

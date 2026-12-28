@@ -25,8 +25,15 @@ for (const ctx of new Set([ctxA, ctxB])) {
       : route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(fixtures.audius(url)) });
   });
   await ctx.route("https://www.youtube.com/iframe_api", (route) => route.fulfill({ status: 200, contentType: "text/javascript", body: fixtures.iframeApi }));
+  await ctx.route("https://challenges.cloudflare.com/turnstile/**", (route) => route.fulfill({ status: 200, contentType: "text/javascript", body: fixtures.turnstile }));
 }
 const a = await ctxA.newPage(), b = await ctxB.newPage(); watch(a, "A"); watch(b, "B");
+// Everything Supabase asks a CAPTCHA answer for once that is switched on.
+const guarded = [];
+for (const p of [a, b]) p.on("request", (r) => {
+  const kind = /\/auth\/v1\/(otp|recover|signup|token\?grant_type=password)/.exec(r.url())?.[1];
+  if (kind && r.method() === "POST") guarded.push({ kind, answer: r.postDataJSON()?.gotrue_meta_security?.captcha_token });
+});
 const searches = [];
 a.on("request", (r) => r.url().includes("/api/youtube?q=") && searches.push(r.url()));
 /** Whether the video is on screen, big enough and with nothing on top of it. */
@@ -274,6 +281,12 @@ await step("delete an account", async () => {
   await b.goto(`${base}/login`); await b.getByLabel("Email").fill(`ravi${run}@example.test`); await b.getByLabel("Password", { exact: true }).fill("password123"); await b.getByRole("button", { name: "Log in" }).click();
   await b.getByRole("alert").filter({ hasText: /match|Invalid/i }).first().waitFor();
   await a.goto(`${base}/messages`); await a.getByText("Deleted account").first().waitFor();
+});
+if (separate) await step("sign-up, log-in, reset and deletion each send a fresh CAPTCHA answer", async () => {
+  await b.goto(`${base}/forgot-password`); await b.getByLabel("Email").fill(`maya${run}@example.test`); await b.getByRole("button", { name: "Send link" }).click(); await b.getByText("a reset link is on its way").waitFor();
+  const kinds = new Set(guarded.map((g) => g.kind)), answers = guarded.map((g) => g.answer);
+  if (kinds.size !== 3) throw new Error("expected otp, password log-in and recover, saw " + [...kinds]);
+  if (answers.some((x) => !x?.startsWith("test-site-key:")) || new Set(answers).size !== answers.length) throw new Error("missing or repeated answers: " + JSON.stringify(guarded));
 });
 await step("the content security policy blocked nothing the app needs", async () => {
   const blocked = errors.filter((e) => /Content Security Policy|violates/i.test(e)); if (blocked.length) throw new Error(blocked.join(" | "));

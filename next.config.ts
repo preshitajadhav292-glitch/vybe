@@ -8,13 +8,13 @@ const dev = process.env.NODE_ENV === "development", supabase = process.env.NEXT_
  */
 const csp = Object.entries({
   "default-src": "'self'",
-  "script-src": `'self' 'unsafe-inline' https://www.youtube.com https://js-cdn.music.apple.com${dev ? " 'unsafe-eval'" : ""}`,
+  "script-src": `'self' 'unsafe-inline' https://www.youtube.com https://js-cdn.music.apple.com https://challenges.cloudflare.com${dev ? " 'unsafe-eval'" : ""}`,
   "style-src": "'self' 'unsafe-inline'",
   "font-src": "'self' data:",
   "img-src": `'self' data: blob: https: ${supabase}`, // cover art comes from many Audius and Apple addresses
   "media-src": "'self' blob: https:", // so do Audius streams
   "connect-src": `'self' https://api.audius.co https://*.apple.com ${supabase} ${supabase.replace(/^http/, "ws")}${dev ? " ws:" : ""}`,
-  "frame-src": "https://www.youtube.com https://www.youtube-nocookie.com https://*.apple.com",
+  "frame-src": "https://www.youtube.com https://www.youtube-nocookie.com https://*.apple.com https://challenges.cloudflare.com",
   "worker-src": "'self' blob:",
   "object-src": "'none'",
   "base-uri": "'self'",

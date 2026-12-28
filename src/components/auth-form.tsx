@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { publicEnv } from "@/lib/env";
 import { errorText } from "@/lib/utils";
 import { Cover } from "./art";
+import { useCaptcha } from "./captcha";
 import { useSession } from "./providers";
 import { Logo } from "./shell";
 import { Button, Field, Input, LinkButton } from "./ui";
@@ -37,6 +38,7 @@ export function AuthForm({ mode }: { mode: keyof typeof COPY }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
+  const captcha = useCaptcha();
   // Someone who already has an account can also ask for a sign-up link. It logs them in, and there's nothing left to finish.
   useEffect(() => {
     if (mode !== "finish" || !userId) return;
@@ -57,10 +59,10 @@ export function AuthForm({ mode }: { mode: keyof typeof COPY }) {
     setBusy(true);
     try {
       const d = db(), v = parsed.data as Record<string, string>;
-      if (mode === "login") { await d.auth.signIn(v.email, v.password); router.replace(safeNext(params.get("next"))); }
+      if (mode === "login") { await d.auth.signIn(v.email, v.password, await captcha.token()); router.replace(safeNext(params.get("next"))); }
       else if (mode === "signup") {
         if (demo && !(await d.rpc("username_available", { name: v.username }))) return setErrors({ username: "That username is taken." });
-        const { needsConfirmation } = await d.auth.signUp({ email: v.email, password: v.password, username: v.username, displayName: v.displayName, next: next ? safeNext(next) : undefined });
+        const { needsConfirmation } = await d.auth.signUp({ email: v.email, password: v.password, username: v.username, displayName: v.displayName, next: next ? safeNext(next) : undefined, captcha: await captcha.token() });
         if (needsConfirmation) setSent("Check your email and open the link in this browser to finish creating your account.");
         else router.replace(onboarding);
       } else if (mode === "finish") {
@@ -69,9 +71,9 @@ export function AuthForm({ mode }: { mode: keyof typeof COPY }) {
         await d.update("profiles", { id: userId! }, { username: v.username, display_name: v.displayName });
         await d.auth.setPassword(v.password);
         router.replace(onboarding);
-      } else if (mode === "forgot") { await d.auth.sendReset(v.email); setSent("If that address has an account, a reset link is on its way."); }
+      } else if (mode === "forgot") { await d.auth.sendReset(v.email, await captcha.token()); setSent("If that address has an account, a reset link is on its way."); }
       else { await d.auth.setPassword(v.password); setSent("Your password has been changed."); }
-    } catch (err) { setErrors({ form: errorText(err) }); } finally { setBusy(false); }
+    } catch (err) { setErrors({ form: errorText(err) }); if (!needsSession) captcha.renew(); } finally { setBusy(false); }
   }
   const c = COPY[mode], carry = next ? `?next=${encodeURIComponent(next)}` : "";
   return (
@@ -98,6 +100,7 @@ export function AuthForm({ mode }: { mode: keyof typeof COPY }) {
                   <Field label="Username" error={errors.username} hint="How friends find you."><Input {...field("username")} autoComplete="username" autoCapitalize="none" /></Field></>}
                 {!needsSession && <Field label="Email" error={errors.email}><Input {...field("email")} type="email" autoComplete="email" /></Field>}
                 {mode !== "forgot" && (mode !== "signup" || demo) && <Field label="Password" error={errors.password}><Input {...field("password")} type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} /></Field>}
+                {!needsSession && captcha.box}
                 {errors.form && <p role="alert" className="rounded-2xl bg-rose/15 p-3 text-sm text-rose">{errors.form}</p>}
                 <Button type="submit" size="lg" className="w-full" loading={busy}>{c.cta}</Button>
                 {mode === "signup" && <p className="text-center text-xs text-fog">By creating an account you agree to the <Link href="/terms" target="_blank" className="underline">Terms</Link>, including YouTube&apos;s Terms of Service, and the <Link href="/privacy" target="_blank" className="underline">Privacy policy</Link>.</p>}

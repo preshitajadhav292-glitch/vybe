@@ -7,6 +7,7 @@ type AnyQuery = Query<Record<string, unknown>>;
 const fail = (error: { message: string; code?: string } | null) => {
   if (!error) return;
   if (error.code === "23505") throw new Error("That already exists.");
+  if (error.code === "captcha_failed") throw new Error("The check that you're a person didn't pass. Try again.");
   if (error.code === "42501") throw new Error("You don't have permission to do that.");
   throw new Error(error.message);
 };
@@ -19,20 +20,21 @@ export function createSupabaseDb(url: string, key: string): Db & { client: Supab
     auth: {
       async userId() { const { data } = await sb.auth.getSession(); return data.session?.user.id ?? null; },
       onChange(fn) { const { data } = sb.auth.onAuthStateChange((_e, s) => fn(s?.user.id ?? null)); return () => data.subscription.unsubscribe(); },
-      async signUp({ email, next }) {
+      async signUp({ email, next, captcha }) {
         const finish = `/finish-signup${next ? `?next=${encodeURIComponent(next)}` : ""}`;
-        fail((await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(finish)}` } })).error);
+        fail((await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(finish)}`, captchaToken: captcha } })).error);
         return { needsConfirmation: true };
       },
-      async signIn(email, password) { fail((await sb.auth.signInWithPassword({ email, password })).error); },
+      async signIn(email, password, captcha) { fail((await sb.auth.signInWithPassword({ email, password, options: { captchaToken: captcha } })).error); },
       async signOut() { fail((await sb.auth.signOut()).error); },
-      async sendReset(email) { fail((await sb.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/auth/callback?next=/reset-password` })).error); },
+      async sendReset(email, captcha) { fail((await sb.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/auth/callback?next=/reset-password`, captchaToken: captcha })).error); },
       async setPassword(password) { fail((await sb.auth.updateUser({ password })).error); },
-      async deleteAccount(password) {
+      async deleteAccount(password, captcha) {
         const { data } = await sb.auth.getUser(), { id, email } = data.user ?? {};
         if (!id || !email) throw new Error("Sign in first.");
         // The database only accepts this from someone who has just typed their password.
-        if ((await sb.auth.signInWithPassword({ email, password })).error) throw new Error("That password isn't right.");
+        const { error } = await sb.auth.signInWithPassword({ email, password, options: { captchaToken: captcha } });
+        if (error) throw new Error(error.code === "captcha_failed" ? "The check that you're a person didn't pass. Try again." : "That password isn't right.");
         const photos = await sb.storage.from("avatars").list(id, { limit: 1000 }); fail(photos.error);
         if (photos.data?.length) fail((await sb.storage.from("avatars").remove(photos.data.map((f) => `${id}/${f.name}`))).error);
         fail((await sb.rpc("delete_my_account")).error);

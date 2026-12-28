@@ -5,7 +5,7 @@ root=$(cd "$(dirname "$0")/.." && pwd); tmp=/tmp/vybe-supabase
 rm -rf "$tmp"; mkdir -p "$tmp"
 (cd "$root" && tar -c --exclude=./node_modules --exclude=./.next --exclude=./.git --exclude='./.env*' . | tar -x -C "$tmp" && cp -al node_modules "$tmp/node_modules")
 eval "$(cd "$root" && npx supabase status -o env 2>/dev/null | grep -E '^(API_URL|PUBLISHABLE_KEY|SECRET_KEY)=')"
-printf 'NEXT_PUBLIC_SUPABASE_URL=%s\nNEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=%s\nSUPABASE_SECRET_KEY=%s\n' "$API_URL" "$PUBLISHABLE_KEY" "$SECRET_KEY" > "$tmp/.env.local"
+printf 'NEXT_PUBLIC_SUPABASE_URL=%s\nNEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=%s\nSUPABASE_SECRET_KEY=%s\nNEXT_PUBLIC_TURNSTILE_SITE_KEY=test-site-key\n' "$API_URL" "$PUBLISHABLE_KEY" "$SECRET_KEY" > "$tmp/.env.local"
 (cd "$root" && npx next build > /tmp/build-demo.log 2>&1) || { tail -30 /tmp/build-demo.log; exit 1; }
 (cd "$tmp" && npx next build > /tmp/build-sb.log 2>&1) || { tail -30 /tmp/build-sb.log; exit 1; }
 # The test servers talk to stand-ins for Audius and YouTube, and are stopped when this script ends.

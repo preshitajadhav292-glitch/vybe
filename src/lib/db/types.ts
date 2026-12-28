@@ -40,17 +40,17 @@ export type ChannelHandlers = {
 export type Channel = { send: (event: string, payload: Record<string, unknown>) => void; close: () => void };
 
 /** With Supabase only the email is used: the rest is chosen after the emailed link is opened, so nobody can set a password for someone else's address. */
-export type SignUp = { email: string; next?: string; password?: string; username?: string; displayName?: string };
+export type SignUp = { email: string; next?: string; password?: string; username?: string; displayName?: string; captcha?: string };
 export interface Auth {
   userId(): Promise<string | null>;
   onChange(fn: (userId: string | null) => void): () => void;
   signUp(input: SignUp): Promise<{ needsConfirmation: boolean }>;
-  signIn(email: string, password: string): Promise<void>;
+  signIn(email: string, password: string, captcha?: string): Promise<void>;
   signOut(): Promise<void>;
-  sendReset(email: string): Promise<void>;
+  sendReset(email: string, captcha?: string): Promise<void>;
   setPassword(password: string): Promise<void>;
   /** Deletes the signed-in account and everything in it, after checking the password. */
-  deleteAccount(password: string): Promise<void>;
+  deleteAccount(password: string, captcha?: string): Promise<void>;
 }
 /** Everything the app needs from a backend. Domain code depends on this and never on a specific provider. */
 export interface Db {
