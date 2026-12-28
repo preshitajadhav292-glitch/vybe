@@ -49,6 +49,7 @@ See [.env.example](.env.example).
 | Variable | Where it's used | Needed for |
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | browser and server | real accounts and data |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | browser and server | CAPTCHA |
 | `YOUTUBE_API_KEY` | server only | searching and playing YouTube |
 | `NEXT_PUBLIC_AUDIUS_API_KEY` | browser and server | optional Audius key |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | browser and server | contact shown on Terms and Privacy |
@@ -147,7 +148,7 @@ Before a public launch:
 - **Moderation:** moderators read reports at `/reports`, linked from their Settings. Add one from the Supabase SQL editor: `insert into private.moderators select id from public.profiles where username = 'your_username';`. They can take down a message, post, comment or room. Closing a person's account is done in the Supabase dashboard.
 - **YouTube details:** a daily database timer (`pg_cron`) blanks any older than 30 days. Without that extension, call `public.tidy_youtube()` once a day another way.
 - **Data export** is not built, and you will likely be legally required to offer it. People can delete their own account in Settings.
-- Keep email confirmation on in Supabase Auth (it is by default) and add CAPTCHA to sign-up. People choose their password after opening the emailed link, and the database drops any password set before that.
+- Keep email confirmation on in Supabase Auth (it is by default) and turn on CAPTCHA: make a free [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) widget for your domain, set `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, deploy, and only then switch it on in Supabase with the widget's secret key. In the other order nobody can log in until the deploy finishes. People choose their password after opening the emailed link, and the database drops any password set before that.
 
 ## Not built yet
 

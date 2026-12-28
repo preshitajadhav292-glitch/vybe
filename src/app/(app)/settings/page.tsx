@@ -4,6 +4,7 @@ import { AudioLines, Camera } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Avatar, SourceTag } from "@/components/art";
+import { useCaptcha } from "@/components/captcha";
 import { useMe } from "@/components/providers";
 import { Badge, Button, Chip, Field, Input, LinkButton, Loading, Modal, Section, Textarea, Toggle } from "@/components/ui";
 import { byId, useAction, useApple, useYouTube } from "@/lib/data";
@@ -102,7 +103,11 @@ export default function Settings() {
   }, [["profile"]], "Saved");
   const changePassword = useAction(async () => { if (password.length < 8) throw new Error("Use at least 8 characters."); await db().auth.setPassword(password); setPassword(""); }, [], "Password changed");
   const [leaving, setLeaving] = useState(false), [check, setCheck] = useState("");
-  const deleteAccount = useAction(async () => { await db().auth.deleteAccount(check); usePlayer.getState().reset(); window.location.replace("/"); });
+  const captcha = useCaptcha();
+  const deleteAccount = useAction(async () => {
+    try { await db().auth.deleteAccount(check, await captcha.token()); } catch (e) { captcha.renew(); throw e; }
+    usePlayer.getState().reset(); window.location.replace("/");
+  });
   const moderator = useQuery({ queryKey: ["reports", "allowed"], queryFn: () => db().rpc("am_moderator", {}) }).data;
   const unblock = useAction((id: string) => db().remove("blocks", { blocker_id: me.id, blocked_id: id }), [["blocked"]]);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
@@ -152,6 +157,7 @@ export default function Settings() {
         <Modal open={leaving} onClose={() => { setLeaving(false); setCheck(""); }} title="Delete your account?" description="This can't be undone. Type your password to confirm.">
           <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); deleteAccount.mutate(undefined); }}>
             <Input type="password" value={check} onChange={(e) => setCheck(e.target.value)} placeholder="Your password" aria-label="Your password" autoComplete="current-password" />
+            {captcha.box}
             <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => { setLeaving(false); setCheck(""); }}>Cancel</Button><Button type="submit" variant="danger" disabled={!check} loading={deleteAccount.isPending}>Delete for good</Button></div>
           </form>
         </Modal>
